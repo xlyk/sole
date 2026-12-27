@@ -1,8 +1,29 @@
 import { Vector3 } from 'three';
 import { surface, halfWidth } from './deck.js';
-import { clamp, tricks, catchReady, placementError, catchGrade } from './motion.js';
+import { clamp, tricks, catchReady, catchEnd, placementError, catchGrade } from './motion.js';
 
 export const touchDevice = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;
+
+// Use the same words for the same movement across modes and stances.
+const corrections = {
+  held: ['Lift both', 'Lift both thumbs after the pop. Touch down again as the grip returns.'],
+  partial: ['One thumb', 'Land the other thumb on the open half.'],
+  'same-side': ['Same half', 'Spread your thumbs, one on each half of the board.'],
+  nonoverlap: ['Separate taps', 'Keep the first thumb down until the other lands.'],
+  drift: ['Slipped off', 'Keep your first thumb still on the grip as the other lands.'],
+  offboard: ['Off board', 'Touch the grip itself. Anywhere on each half counts.'],
+  early: ['Too early', 'Wait for the grip to come all the way around.'],
+  late: ['Too late', 'Touch both halves as the grip returns.'],
+  cancelled: ['Interrupted', 'The touch was interrupted. Try again.'],
+};
+export function catchAdvice(issue, placement) {
+  const [label, tip] = corrections[issue] || corrections.late;
+  if (issue === 'partial' && (placement?.front || placement?.back)) {
+    const target = placement.front ? 'tail' : 'nose';
+    return { label, tip: 'Land the other thumb on the ' + target + ' half.' };
+  }
+  return { label, tip };
+}
 
 export function moveHint(tr) {
   const tail = !tr.spin ? 'Snap tail back' : tr.spin === 1 ? 'Scoop tail' : 'Sweep tail wide';
@@ -128,6 +149,17 @@ function arrow(node, start, dir, len) {
 
 const feet = ['front', 'back'];
 const snapDir = (g) => unit(add([-g.axis[0], -g.axis[1]], g.heel, 0.38));
+const flickAngle = 0.92;
+const doubleReach = 1.34;
+// Measure the sideways brush and the whole stroke against the projected
+// arrow, independent of screen density, stance, or touch report frequency.
+function strength(tr, { dx, dy, g }) {
+  if (!tr.roll) return 1;
+  const length = g.size * (tr.roll === 2 ? doubleReach : 1);
+  const brush = Math.abs(dy) * Math.hypot(1, flickAngle) / flickAngle;
+  const ratio = (0.65 * brush + 0.35 * Math.hypot(dx, dy)) / length;
+  return Math.abs(ratio - 1) < 0.01 ? 1 : clamp(1 + 0.36 * (ratio - 1), 0.84, 1.16);
+}
 // A critically damped response to a moving target. Solve the spring in
 // seconds so that pressure changes feel the same at 30, 60 and 120 Hz.
 function follow(track, target, dt, frequency, limit = Infinity) {
@@ -164,6 +196,8 @@ export function boardControls(s, hooks) {
   let g,
     tail,
     front,
+    launchTail,
+    launchFront,
     released = 0,
     crouch = response(),
     unloading = false,
@@ -176,7 +210,14 @@ export function boardControls(s, hooks) {
   const contacts = { front: null, back: null };
   const active = () => !!(tail || front || unloading);
   const phase = () => hooks.phase();
-  const ready = () => phase() === 'air' && catchReady(tricks[s.idx], s.t);
+  const ready = () => phase() === 'air' && catchReady(tricks[s.idx], s.t, s.flick);
+  const launchHeld = () => !!(launchTail || launchFront);
+  const issue = () => (sealed ? null : s.catchIssue || 'late');
+  // A system interruption can split an otherwise correct two-thumb catch.
+  // Don't blame the returning thumb for that gap. A completed catch clears it.
+  function diagnose(reason) {
+    if (!sealed && s.catchIssue !== 'cancelled') s.catchIssue = reason;
+  }
   function clearSetup() {
     tail = front = null;
     crouch = response();
@@ -185,6 +226,8 @@ export function boardControls(s, hooks) {
   }
   function clearCatch() {
     contacts.front = contacts.back = null;
+    launchTail = launchFront = null;
+    s.catchIssue = null;
     sealed = false;
     confirmation = correcting = 0;
     plantMotion.front = response();
@@ -194,6 +237,8 @@ export function boardControls(s, hooks) {
   }
   function cancel() {
     const reset = active();
+    if (s.plants && phase() === 'air') diagnose('cancelled');
+    launchTail = launchFront = null;
     clearSetup();
     contacts.front = contacts.back = null;
     held.clear();
@@ -210,13 +255,19 @@ export function boardControls(s, hooks) {
   }
   function touchGrip(id, p) {
     const spot = gripPoint(p, g);
-    if (!spot) return false;
+    if (!spot) {
+      diagnose('offboard');
+      return null;
+    }
     const side = spot.x < 0 ? 'front' : 'back';
-    if (contacts[side]) return false;
+    if (contacts[side]) {
+      diagnose('same-side');
+      return null;
+    }
     contacts[side] = { id, origin: p, point: p, spot };
     // Regripping a rail changes steering, never the original catch score.
     if (!sealed) s.placement[side] = spot;
-    return true;
+    return side;
   }
   function balance() {
     const { front, back } = contacts;
@@ -235,19 +286,32 @@ export function boardControls(s, hooks) {
     // Only fresh touchdowns count. Dragging across or holding the launch
     // fingers through the flip can never plant a shoe.
     if (!ready()) {
-      if (onBoard(p, g)) hooks.catchBoard();
+      if (onBoard(p, g)) {
+        diagnose(s.t > catchEnd ? 'late' : 'early');
+        hooks.catchBoard();
+      } else diagnose('offboard');
       return;
     }
-    if (!s.plants || sealed || !touchGrip(id, p)) return;
+    if (!s.plants || sealed) return;
+    const side = touchGrip(id, p);
+    if (!side) return;
     if (contacts.front != null && contacts.back != null) {
       const placement = s.placement;
+      s.catchIssue = null;
+      placement.last = side;
       placement.error = placementError(placement.front, placement.back);
       sealed = hooks.catchBoard(placement) !== false;
       if (sealed) {
         confirmation = 0.32;
-        placement.label = catchGrade(placement.error, s.t).label;
+        placement.label = hooks.assisted?.() ? 'Guided' : catchGrade(placement.error, s.t).label;
       }
-    } else hooks.plant();
+    } else {
+      const other = side === 'front' ? 'back' : 'front';
+      if (launchHeld()) diagnose('held');
+      else if (s.placement[other] && s.catchIssue !== 'drift') diagnose('nonoverlap');
+      else if (!['drift', 'offboard'].includes(s.catchIssue)) diagnose('partial');
+      hooks.plant(side);
+    }
   }
   function down(e) {
     if (!g || e.pointerType !== 'touch' || !phase()) return false;
@@ -288,15 +352,30 @@ export function boardControls(s, hooks) {
     const kick = side > 0.33,
       heel = side < -0.33;
     const spin = tail.scoop >= 0.62 ? 2 : tail.scoop >= 0.25 ? 1 : 0;
-    const twice = tr.roll === 2 && kick && travel >= 0.9 * g.size;
+    const free = s.line?.creative;
+    const twice = kick && (free ? travel >= 1.22 * g.size : tr.roll === 2 && travel >= 0.9 * g.size);
     // Leave room for a straight slide to turn into a flick and for a scoop
     // to finish if the two thumbs move on the same frame.
-    if (!final && tr.roll && !kick && !heel && travel < 0.83 * g.size) return false;
-    if (!final && ((tr.spin && spin < tr.spin) || (tr.roll === 2 && kick && !twice))) return false;
+    if (!final && free) {
+      // A short scoop can still grow into a tre, and a heel-side stroke
+      // into a double. Finish the gesture on lift if it is still ambiguous.
+      if ((!spin && kick && !twice) || spin === 1 || (!kick && !heel && travel < 0.83 * g.size)) return false;
+    } else if (!final) {
+      if (tr.roll && !kick && !heel && travel < 0.83 * g.size) return false;
+      if ((tr.spin && spin < tr.spin) || (tr.roll === 2 && kick && !twice)) return false;
+    }
     const idx = heel ? 1 : spin === 2 ? (kick ? 2 : 6) : spin ? (kick ? 5 : 3) : kick ? (twice ? 7 : 0) : 4;
+    const pop = tail;
+    const stroke = front;
+    const flick = strength(tricks[idx], stroke);
     clearSetup();
     clearCatch();
-    if (hooks.launch(idx) !== false) {
+    if (hooks.launch(idx, flick) !== false) {
+      launchTail = held.has(pop.id) ? pop : null;
+      // Street publishes its next rendered pose on the following frame.
+      // A coalesced lift can arrive before that, so trust this stroke.
+      launchFront = held.has(stroke.id) ? { ...stroke, tr: tricks[idx], flick } : null;
+      if (launchHeld()) diagnose('held');
       s.plants = { front: 0, back: 0 };
       s.placement = { front: null, back: null };
     }
@@ -327,6 +406,17 @@ export function boardControls(s, hooks) {
         front.dx = along(p, front.start, front.g.axis);
         front.dy = along(p, front.start, front.g.heel);
       } else front.start = p;
+    } else if (launchFront?.id === e.pointerId && s.t < 0.411 && phase() === 'air') {
+      // A continuous flick crosses the launch threshold before its final
+      // sample. Take the peak stroke up to the snap, never a drag in flight.
+      const stroke = launchFront;
+      stroke.dx = along(p, stroke.start, stroke.g.axis);
+      stroke.dy = along(p, stroke.start, stroke.g.heel);
+      const next = strength(stroke.tr, stroke);
+      if (stroke.dy * stroke.tr.roll > 0 && next > stroke.flick) {
+        stroke.flick = next;
+        hooks.flick?.(next);
+      }
     } else if (g) {
       for (const side of feet) {
         const finger = contacts[side];
@@ -340,8 +430,10 @@ export function boardControls(s, hooks) {
           else finger.point = p;
         } else if (!sealed && travel > 6) {
           const spot = gripPoint(p, g);
-          if (!spot || (spot.x < 0 ? 'front' : 'back') !== side) contacts[side] = null;
-          else finger.point = p;
+          if (!spot || (spot.x < 0 ? 'front' : 'back') !== side) {
+            contacts[side] = null;
+            diagnose('drift');
+          } else finger.point = p;
         }
       }
     }
@@ -351,8 +443,15 @@ export function boardControls(s, hooks) {
   function up(e, aborted = false) {
     if (!held.has(e.pointerId)) return false;
     // Some devices coalesce the last movement with finger lift.
-    if (!aborted && (front?.id === e.pointerId || tail?.id === e.pointerId)) move(e);
+    if (!aborted && (front?.id === e.pointerId || tail?.id === e.pointerId || launchFront?.id === e.pointerId))
+      move(e);
     held.delete(e.pointerId);
+    if (launchFront?.id === e.pointerId) launchFront = null;
+    if (launchTail?.id === e.pointerId) launchTail = null;
+    if (aborted && phase() === 'air') diagnose('cancelled');
+    else if (!launchHeld() && s.catchIssue === 'held') {
+      s.catchIssue = contacts.front || contacts.back ? 'partial' : null;
+    }
     for (const side of feet) if (contacts[side]?.id === e.pointerId) contacts[side] = null;
     if (front?.id !== e.pointerId && tail?.id !== e.pointerId) return true;
     if (aborted) releaseLoad();
@@ -499,7 +598,7 @@ export function boardControls(s, hooks) {
     }
     if (!pads) return;
     const tr = tricks[s.idx];
-    const dir = unit(add(g.axis, g.heel, tr.roll ? Math.sign(tr.roll) * 0.92 : 0));
+    const dir = unit(add(g.axis, g.heel, tr.roll ? Math.sign(tr.roll) * flickAngle : 0));
     mark(
       'tail',
       g.tail,
@@ -508,7 +607,7 @@ export function boardControls(s, hooks) {
     );
     mark('front', g.start, !!front, tr.roll ? 'FLICK' : 'SLIDE');
     $('frontMark').classList.toggle('below', dir[1] < -0.62);
-    arrow('thumbArrow', g.start, dir, g.size * (tr.roll === 2 ? 1.34 : 1));
+    arrow('thumbArrow', g.start, dir, g.size * (tr.roll === 2 ? doubleReach : 1));
     arrow(
       'scoopArrow',
       g.tail,
@@ -516,5 +615,5 @@ export function boardControls(s, hooks) {
       g.size * (tr.spin === 2 ? 1 : tr.spin ? 0.55 : 0.83),
     );
   }
-  return { down, move, up, update, draw, active, cancel, clearCatch, balance };
+  return { down, move, up, update, draw, active, cancel, clearCatch, balance, issue, launchHeld };
 }

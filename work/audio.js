@@ -268,6 +268,10 @@ function play(key, delay, amount, side, rate = 1, scale = true) {
   src.connect(gain(pan(impacts, clip(side - 0.16 * lean, -1, 1)), amount * (0.96 + 0.08 * vary())));
   src.start(ctx.currentTime + delay / (scale ? dilation : 1));
 }
+let frontPan = -0.45;
+export function orientSound(goofy, fisheye) {
+  frontPan = !!goofy !== !!fisheye ? 0.45 : -0.45;
+}
 export function sound(what) {
   if (!enabled) return;
   const force = 0.87 + 0.21 * clip(speed / 6.4);
@@ -281,6 +285,15 @@ export function sound(what) {
     case 'push':
       play('step', 0, 0.86, 0.59);
       break;
+    case 'plantFront':
+    case 'plantBack':
+    case 'catchFront':
+    case 'catchBack': {
+      const front = what.endsWith('Front');
+      const first = what.startsWith('plant');
+      play('catch', 0, first ? 0.42 : 0.71, front ? frontPan : -frontPan, front ? 1.14 : 0.93);
+      break;
+    }
     case 'plant':
       play('catch', 0, 0.33, 0, 1.22);
       break;
@@ -330,7 +343,8 @@ export function rolling(v, air, options = {}) {
   surface = grind;
   dilation = Math.pow(clip(slow, 0.25, 1), 0.31);
   const silent = paused || (!located && air && !v);
-  const contact = !air && !grind && !silent;
+  const manual = grind === 'box' || options.manual > 0;
+  const contact = (!air && !grind || manual) && !silent;
   const pace = clip(speed / 6.4);
   wheelPhase += dt * speed * clip(slow, 0.25, 1);
   const p = located ? x * 0.83 + z * 0.34 : wheelPhase;
@@ -342,8 +356,8 @@ export function rolling(v, air, options = {}) {
   const turn = Math.abs(lean) * pace;
   glide(bed.gain, silent ? 0 : 1, t, 0.03);
   const wobble = Math.sin((wheelPhase * tau) / 0.16965);
-  layers.front(t, load * 0.29 * (1 - 0.2 * lean + 0.08 * wobble), spin, trim * (218 + 450 * pace));
-  layers.rear(t, load * 0.31 * (1 + 0.2 * lean - 0.066 * wobble), spin * 1.059, trim * (163 + 284 * pace));
+  layers.front(t, (manual ? 0 : load) * 0.29 * (1 - 0.2 * lean + 0.08 * wobble), spin, trim * (218 + 450 * pace));
+  layers.rear(t, load * (manual ? 0.4 : 0.31) * (1 + 0.2 * lean - 0.066 * wobble), spin * 1.059, trim * (163 + 284 * pace));
   layers.urethane(t, load * (0.081 + 0.093 * turn), spin * 0.926, trim * (1130 + 1180 * pace + 910 * turn));
   layers.bearing(t, pace * (air ? 0.026 : 0.042), 0.97, trim * (1590 + 2510 * pace));
   const water = located ? clip((Math.abs(z) + 2) / 14) : 0.4;
@@ -352,7 +366,7 @@ export function rolling(v, air, options = {}) {
   layers.surf(t, 0.051 * swell * harbour, 0.87, 311 + swell * 144, 0.21);
   layers.gust(t, (0.036 + 0.069 * pace) * (0.66 + swell * 0.5), 0.73, 184 + 105 * pace, 0.19);
   layers.spray(t, (0.005 * harbour + 0.009 * pace) * swell, 0.91, 1320 + 610 * swell, 0.135);
-  const sliding = grind ? Math.sqrt(Math.max(0.17, pace)) : 0;
+  const sliding = grind && !manual ? Math.sqrt(Math.max(0.17, pace)) : 0;
   layers.scrape(
     t,
     sliding * (grind === 'rail' ? 0.196 : 0.29),
@@ -369,6 +383,7 @@ export function rolling(v, air, options = {}) {
       // Same joints as the concrete shader. Two impacts, separated by the
       // actual 36 cm wheelbase. Heading comes from the distance travelled.
       for (const axle of [-1, 1]) {
+        if (manual && axle === 1) continue;
         const across = (u, h, offset, period) => {
           const start = u + (0.18 * axle * h) / step + offset;
           return Math.floor(start / period) !== Math.floor((start + h) / period);

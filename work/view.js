@@ -133,6 +133,7 @@ export function createView(canvas) {
     const a = pose(tricks[idx], s.settle === 1 && s.push > 0 ? 0 : t, deck, front, back, {
       goofy,
       caughtAt: s.caughtAt,
+      flick: s.flick,
       plants: s.replayPlants ?? s.plants,
       placement: s.placement,
       push,
@@ -214,16 +215,20 @@ export function createView(canvas) {
       // Trace samples 123 poses. Only the eye and its ancestors are
       // needed to project a local shoe point for each sample.
       camera.updateWorldMatrix(true, false);
-      const tr = tricks[idx],
-        foot = tr.spin ? back : front;
-      const p = new V(0, 0.061, tr.spin ? -0.08 : tr.roll === -1 ? 0.094 : -0.105)
-        .applyQuaternion(foot.quaternion)
-        .add(foot.position);
-      const xy = project(p.toArray());
-      return { x: xy[0], y: xy[1], roll: (Math.abs(a.roll) * 180) / PI, spin: (tr.spin || 0) * a.spin * 180 };
+      const tr = tricks[idx];
+      const rear = !!tr.spin && (!tr.roll || s.traceFoot !== 'front');
+      function point(backFoot) {
+        const foot = backFoot ? back : front;
+        const p = new V(0, 0.061, backFoot ? -0.08 : tr.roll === -1 ? 0.094 : -0.105)
+          .applyQuaternion(foot.quaternion)
+          .add(foot.position);
+        const [x, y] = project(p.toArray());
+        return { x, y };
+      }
+      return { ...point(rear), other: point(!rear), roll: (Math.abs(a.roll) * 180) / PI, spin: (tr.spin || 0) * a.spin * 180 };
     }
     skater.updateMatrixWorld(true);
-    const lit = s.caughtAt === Infinity && !s.miss && catchReady(tricks[idx], t);
+    const lit = s.caughtAt === Infinity && !s.miss && catchReady(tricks[idx], t, s.flick);
     contact(goofy ? back : front, goofy ? front : back, lit && !s.photo);
     updatePierLight(skater.position, s.style);
     const dynamicLow = s.quality === 2 && !s.photo;

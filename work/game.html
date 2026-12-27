@@ -46,6 +46,9 @@
 <canvas id="ride" aria-label="First-person skateboarding at Pier 07. Swipe both arrows to pop and flick. Lift both thumbs and catch with one thumb on each half of the grip. Drag outside the board to look around."></canvas>
 <div class="grade"></div>
 <svg id="paths" xmlns="http://www.w3.org/2000/svg" hidden></svg>
+<svg id="studyCues" aria-hidden="true" hidden>
+ <circle id="cueFront" r="12" stroke="#deff44"/><circle id="cueBack" r="12" stroke="#fff"/>
+</svg>
 <svg id="onGrip" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
  <g id="thumbPads" hidden>
   <defs><marker id="direction" markerWidth="6" markerHeight="8" refX="5" refY="4" orient="auto">
@@ -122,12 +125,16 @@
 <section id="readout" hidden>
  <div class="micro"><b id="goal">Line 01</b> <span id="streak"></span></div>
  <b id="points">0 pts</b><div id="chain" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+ <button id="setOpener" aria-haspopup="dialog">View five</button>
 </section>
+<!-- FIVE -->
+<button id="lesson" class="glass btn" hidden>First ollie</button>
 <div id="tools">
  <button id="eye" title="Switch between the board and the pier (V)"><i class="glass btn" data-icon="eye"></i><span>Look up</span></button>
 </div>
 <div id="trackInstructions" hidden>
   <div><span class="micro" id="traceVerb"></span><b id="tracePrompt"></b><small id="angleData"></small></div>
+  <button id="traceFoot" class="glass btn" hidden>Switch foot</button>
   <button id="traceAgain" class="glass btn">Reset</button>
   <button id="traceExit" class="glass btn">Ride</button>
 </div>
@@ -184,7 +191,7 @@
   <div class="option"><i data-icon="film"></i><span>Playback speed<small>Tap to cycle through speeds.</small></span><button id="filmRate" aria-label="Change replay speed">1×</button></div>
  </section>
  <section id="studySettings">
-  <h2>Practice tools</h2>
+  <div class="sectionTitle"><h2>Practice tools</h2><button id="learnOllie">First ollie</button></div>
   <button id="guides" class="option" aria-pressed="false">
    <i data-icon="path"></i><span>Paths<small>Follow both shoe paths.</small></span><i class="slider"></i>
   </button>
@@ -196,6 +203,9 @@
   <button id="audioSetting" class="option" aria-pressed="true">
    <i data-icon="sound"></i><span>Sound</span><i class="slider"></i>
   </button>
+  <button id="haptics" class="option" aria-pressed="false" hidden>
+   <span>Haptics</span><i class="slider"></i>
+  </button>
  </section>
 </dialog>
 <dialog id="instructions" aria-label="How to play">
@@ -203,16 +213,18 @@
  <div class="micro">SOLE &nbsp; / &nbsp; Pier 07</div>
  <h1>Controls</h1>
  <p><strong>Hold your device sideways.</strong> Turning upright pauses the game. Turn back to resume. On a rail or manual, press both halves of the board again to continue.</p>
+ <p><strong>First ollie.</strong> Open Practice and tap First ollie. Follow both arrows and lift. The lesson holds the board for your catch once, then you try it at your own speed. Skip any time or restart from Settings.</p>
  <p><strong>Pop with both thumbs.</strong> Touch the white tail ring and the lime front ring. Snap your back thumb out along the white arrow. As you pop, slide your front thumb toward the nose for an ollie. Flick off the heel edge for a kickflip or the toe edge for a heelflip. Both thumbs have to move.</p>
- <p><strong>Catch anywhere on the grip.</strong> Lift both thumbs at takeoff. When the grip lights up, press one thumb on each half of the deck. Keep the first thumb down until the other lands. On a double, wait for the second rotation.</p>
+ <p><strong>Catch anywhere on the grip.</strong> Lift both thumbs at takeoff. When the grip lights up, press one thumb on each half of the deck. Keep the first thumb down until the other lands. A longer flick brings the grip around sooner. On a double, wait for the second rotation.</p>
  <p><strong>Catch quality.</strong> Aim for the bolt circles. Good timing and feet centered over both trucks earn Perfect. Wider, narrower or off-center landings score Clean, Solid or Sketchy. Even a Sketchy catch keeps your line alive.</p>
  <p><strong>Trick speed.</strong> Tap the settings gear before a trick or a Street line. At 1× the grip comes back sooner and you have less time to catch. Slow it down to study the rotation.</p>
  <p><strong>Fisheye view.</strong> Tap the sun icon and switch on Fisheye view to see your board and approaching obstacles together. Switch it off to return to the standard camera.</p>
  <p><strong>Spin.</strong> Draw the tail toward your heels before the front slide. A short scoop turns the board halfway. A wide sweep turns it all the way. Add a heel-side flick to flip it too.</p>
- <p><strong>Practice.</strong> Pick a trick for the stance and arrows. Your gesture decides what you land. Watch demo plays the whole trick for you. Drag the timeline or tap a phase to freeze it. Open Settings for Paths and Trace. Paths shows the front foot in lime and the back foot in white. In Trace, follow the ring at your own pace. Tap Ride to return to the board. Tap the mode name at the top to switch modes.</p>
- <p><strong>Challenge.</strong> Land the five called tricks in sequence. A centered catch and higher speed score more points.</p>
- <p><strong>Street.</strong> Start a line and get both thumbs in position as the view dips. Finish both strokes at the pop mark. Lift, then catch with one thumb on each half of the grip. On rails and manual pads keep both thumbs down. Slide them a little together in the direction of the arrow. Ease back to your starting points when it says HOLD. Lift when the rings disappear. Finish to unlock the replay.</p>
+ <p><strong>Practice.</strong> Pick a trick for the stance and arrows. Your gesture decides what you land. Watch demo plays the whole trick for you. Drag the timeline or tap a phase to freeze it. Open Settings for Paths and Trace. Paths shows the front foot in lime and the back foot in white. In Trace, follow the ring at your own pace. Tap Trace front or Trace back to study either shoe on a tre or varial flip. Tap Ride to return to the board. Tap the mode name at the top to switch modes.</p>
+ <p><strong>Challenge.</strong> Land the five called tricks in sequence. A centered catch and higher speed score more points. Tap View five to preview the set or try Daily five. After a run, retry those five, draw a new set or copy your result.</p>
+ <p><strong>Street.</strong> Choose Called for specific tricks or Own line to pick your tricks with your thumbs. Scores are separate. Get both thumbs in position as the view dips. Finish both strokes at the pop mark. Lift, then catch with one thumb on each half of the grip. On rails and manual pads keep both thumbs down. Slide them a little together in the direction of the arrow. Ease back to your starting points when it says HOLD. Lift when the rings disappear. Tap Watch miss to study the last spot or Retry spot to keep skating. Finish to replay your line.</p>
 
+ <p><strong>Feedback.</strong> Demo rings mark each shoe as it lands. On supported phones, turn on Haptics in Settings to feel live landings, even when sound is off.</p>
  <p>Drag outside the deck to look around. Use the eye button to look down again.</p>
  <div class="note">The motion is hand-animated. Use it to study one approach to each trick. Foot placement varies by rider.</div>
 </dialog>

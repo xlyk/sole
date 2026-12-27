@@ -7,6 +7,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 base = Path(__file__).resolve().parent
 output = base.parent / 'outputs'
 sources = """
+coach.js challenge.js challenge.css challenge.html challenge-test.mjs gesture-test.mjs
 orientation.html orientation.css orientation.js sole-qr.svg
 README.md menus.css poster-practice.webp poster-street.webp poster-challenge.webp game.html game.css audio.js deck.js game.js icons.js contact.js motion.js park.js rider.js view.js world.js
 film.js lens.js light.js pier-light.js lamp-shadows.js support.js pavement.js scatter.js weather.js trace.js street.js street-fx.js street.html street.css

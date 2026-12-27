@@ -333,9 +333,16 @@ function pitchAt(t, sh, pop) {
     0.067 * smooth(t, 0.56, 0.68) * (1 - smooth(t, 0.695, 0.927))
   );
 }
-function rollAt(tr, t) {
+// Shorter or longer strokes change angular velocity after the front shoe
+// clears the rail. The first part of the pop and the flight arc stay fixed.
+// By the apex this is a constant phase offset of at most 32 ms.
+function flickShift(flick) {
+  return 0.2 * clamp(flick - 1, -0.16, 0.16);
+}
+function rollAt(tr, t, flick = 1) {
   const start = tr.path?.release ?? (tr.spin === 2 && tr.roll === 1 ? 0.427 : 0.492);
-  return (tr.roll || 0) * Math.PI * 2 * flipEase(unit(t, start, 0.786));
+  const phase = t + flickShift(flick) * smooth(t, 0.516, 0.638);
+  return (tr.roll || 0) * Math.PI * 2 * flipEase(unit(phase, start, 0.786));
 }
 const spinAt = (t) => flipEase(unit(t, 0.383, 0.785));
 const yawAt = (sh, spin) => -Math.PI * sh * spin;
@@ -345,14 +352,19 @@ const yawAt = (sh, spin) => -Math.PI * sh * spin;
 const apex = 0.411 + flight * (0.5 + (0.09 - contactY) / (8 * rise));
 const degree = Math.PI / 180;
 export const catchEnd = 0.89;
-export function catchReady(tr, t) {
-  if (!(t >= apex && t <= catchEnd)) return false;
+function level(tr, t) {
   const sh = tr.spin || 0;
   return (
+    t >= apex &&
     Math.abs(pitchAt(t, sh, popAt(t))) <= 5 * degree &&
-    Math.abs((tr.roll || 0) * Math.PI * 2 - rollAt(tr, t)) <= 28 * degree &&
     Math.abs(yawAt(sh, 1) - yawAt(sh, spinAt(t))) <= 15 * degree
   );
+}
+function finalTurn(tr, t, flick) {
+  return Math.abs((tr.roll || 0) * Math.PI * 2 - rollAt(tr, t, flick)) <= 28 * degree;
+}
+export function catchReady(tr, t, flick = 1) {
+  return t <= catchEnd && level(tr, t) && finalTurn(tr, t, flick);
 }
 
 // Score touchdown in metres, independent of camera zoom and screen size.
@@ -374,28 +386,35 @@ export function catchGrade(error, time) {
 
 // Find the first safe pose on the final rotation. The targets, input
 // check and the speed change all follow the same board geometry.
-export const gripStart = tricks.map((tr) => {
+function firstPose(tr, test) {
   let lo = 0.6,
     hi = catchEnd;
   for (let n = 0; n < 18; n++) {
     const mid = (lo + hi) * 0.5;
-    if (catchReady(tr, mid)) hi = mid;
+    if (test(tr, mid)) hi = mid;
     else lo = mid;
   }
   return hi;
-});
+}
+// On a tre a strong flick can finish before the scoop. The slower axis
+// determines when the grip can light up. Solve both limits once.
+const levelStart = tricks.map((tr) => firstPose(tr, level));
+const rollStart = tricks.map((tr) => firstPose(tr, finalTurn));
+export function gripStartAt(idx, flick = 1) {
+  return Math.max(levelStart[idx], rollStart[idx] - flickShift(flick));
+}
+export const gripStart = tricks.map((tr, i) => gripStartAt(i));
 
 // The hands drive the snap at natural speed. Ease into the chosen rate
 // as the board leaves the ground, without braking on the returning grip.
 // Only after the bolts light up, add a brief margin for the second thumb.
 // Integrating 1/speed over the window gives width/rate + margin seconds
 // because smoothstep has mean 1/2. No timer can open the window early.
-function instantaneousRate(idx, t, rate, margin) {
+function instantaneousRate(start, t, rate, margin) {
   if (t < 0.51) {
     const drive = mix(1.5, 1, smooth(t, 0.26, 0.412));
     return mix(drive, rate, smooth(t, 0.4, 0.51));
   }
-  const start = gripStart[idx];
   if (t <= start) return rate;
   const width = catchEnd - start;
   return rate / (1 + (2 * rate * margin * smooth(t, start, catchEnd)) / width);
@@ -403,16 +422,25 @@ function instantaneousRate(idx, t, rate, margin) {
 
 // Match Street's 120 Hz steps on phones that render at 30, 60 or 120 Hz.
 // Return the mean rate so motion, wheels and sound use the same elapsed time.
-export function liveTrickRate(idx, t, rate, margin, dt = 0) {
+export function liveTrickRate(idx, t, rate, margin, dt = 0, flick = 1) {
+  const start = gripStartAt(idx, flick);
   const steps = Math.max(1, Math.ceil(dt * 120));
   const slice = dt / steps;
   let sum = 0;
   for (let i = 0; i < steps; i++) {
-    const speed = instantaneousRate(idx, t, rate, margin);
+    const speed = instantaneousRate(start, t, rate, margin);
     sum += speed;
     t += speed * slice;
   }
   return sum / steps;
+}
+
+export function demoContacts(tr) {
+  const ollie = !tr.spin && !tr.roll;
+  return {
+    front: tr.path?.frontCatch ?? (tr.spin ? 0.793 : ollie ? 0.701 : 0.855),
+    back: tr.path?.rearCatch ?? (tr.spin ? 0.861 : ollie ? 0.71 : 0.812),
+  };
 }
 
 // Raise the approach, never shorten it. The normal plant still determines
@@ -462,6 +490,7 @@ export function pose(
     caughtAt = null,
     plants = null,
     placement = null,
+    flick = 1,
   } = {},
 ) {
   const sh = tr.spin || 0,
@@ -484,7 +513,7 @@ export function pose(
       ? wh + axle * Math.sin(pitch) + truck * Math.cos(pitch)
       : mix(contactY, 0.09, air) + rise * boardArc;
   const spin = spinAt(t);
-  const roll = rollAt(tr, t);
+  const roll = rollAt(tr, t, flick);
   const yaw = yawAt(sh, spin);
   const late = miss === 'late';
   const interactive = caughtAt != null || plants != null;
@@ -581,15 +610,20 @@ export function pose(
     mix(-0.55, -0.1, lift) * (1 - rearReturn),
   );
   blend(back, tmp, smooth(t, 0.4, 0.464));
-  const fCatch = path?.frontCatch ?? (sh ? 0.793 : ollie ? 0.701 : 0.855),
-    bCatch = path?.rearCatch ?? (sh ? 0.861 : ollie ? 0.71 : 0.812);
+  const contacts = demoContacts(tr);
+  // Stay above the edge if the grip returns late. A spinning board still
+  // needs the full scoop to clear the soles, even with a quicker flick.
+  const advance = tr.roll ? flickShift(flick) : 0;
+  const shift = sh ? Math.min(advance, 0) : advance;
+  const fCatch = contacts.front - shift;
+  const bCatch = contacts.back - shift;
   if (t > 0.57) {
     // Catch over the axles in the skater's frame. A half turn swaps the
     // nose and tail under the skater, while both feet stay on their own sides.
     tmp3.quaternion.copy(turn(Z, sh === 1 ? pitch : -pitch));
     // Aim in the rider's frame, before mirroring. Limit inward reach more
     // than outward reach so even two touches at the centre leave shoe room.
-    const aim = placement && plants ? (ollie ? smooth(t, 0.63, 0.68) : smooth(t, 0.738, 0.795)) : 0;
+    const aim = placement && plants ? (ollie ? smooth(t, 0.63, 0.68) : smooth(t + shift, 0.738, 0.795)) : 0;
     function catchFoot(obj, point, pressure, x, z, yaw, toe) {
       const amount = point ? aim * clamp(pressure) : 0;
       if (!amount || (point.x === Math.sign(x) * axle && point.z === 0)) {
@@ -614,7 +648,7 @@ export function pose(
       const b = smooth(t, bCatch - (double ? 0.092 : 0.122), bCatch);
       // The two-thumb catch still clears the turning edge. Once it returns,
       // the other shoe can arrive sooner than in the one-foot demonstration.
-      const close = plants ? smooth(t, 0.765, 0.825) : 0;
+      const close = plants ? smooth(t + shift, 0.765, 0.825) : 0;
       blend(front, tmp, mix(f, 1, close));
       blend(back, tmp2, mix(b, 1, close));
       if (plants) {

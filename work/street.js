@@ -8,7 +8,7 @@ import { sound, rolling } from './audio.js';
 import { icon } from './icons.js';
 const fmt = (n) => n.toLocaleString('en-US'),
   pad = (n) => String(n).padStart(2, '0');
-const memory = (id) => 'sole-street-v1-' + id;
+const memory = (id, creative) => 'sole-street-v1-' + (creative ? 'own-' : '') + id;
 const $ = (id) => document.getElementById(id);
 const show = (id, b) => {
   if ($(id).hidden === !!b) $(id).hidden = !b;
@@ -22,11 +22,12 @@ const press = (id, f) =>
     e.currentTarget.blur();
     f();
   });
-const bests = runs.map((run, i) => {
+function readBest(i, creative) {
   try {
-    const saved = JSON.parse(localStorage.getItem(memory(i)));
+    const saved = JSON.parse(localStorage.getItem(memory(i, creative)));
     if (
       saved?.id === i &&
+      !!saved.creative === creative &&
       saved.results?.length === 5 &&
       saved.frames?.length &&
       saved.cues?.length &&
@@ -35,7 +36,7 @@ const bests = runs.map((run, i) => {
       return saved;
   } catch {}
   return null;
-});
+}
 const targetName = (o) => (o.kind === 'rail' ? '50-50 grind' : o.kind === 'box' ? 'Manual' : names[o.kind]);
 const timing = (n) => (Math.abs(n) < 1 ? 'centered' : n < 0 ? 'early' : 'late');
 const percent = (n) => Math.round(n * 100) + '%';
@@ -45,14 +46,25 @@ const feedback = (r) =>
   '  ·  ' +
   (r.catchGrade ? catchText(r.catchGrade) + ', ' : 'Catch ') +
   (r.catch ? Math.abs(r.catch) + ' ms ' + timing(r.catch) : 'centered');
-export function streetController({ s, keys, visualSetting, closePops, trickRate }) {
+export function streetController({
+  s, keys, visualSetting, closePops, trickRate, onLand, catchHint, catchInterrupted,
+}) {
+  const records = new Map();
+  function cue(name) {
+    sound(name);
+    if (name === 'land') onLand?.();
+  }
   let id = 0,
     line,
+    creative = false,
+    bests,
     mode = 'ready',
     idle = 0,
     forced = false,
     record = false;
   let tape,
+    lastMiss,
+    offset = 0,
     playing = false,
     filmTime = 0,
     length = 0,
@@ -67,14 +79,50 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
     isActive = false,
     missTime = 0;
   $('runHUD').classList.toggle('thumbRide', touchDevice);
-  set(
-    'streetIntro',
-    touchDevice
-      ? 'Snap on white, slide on lime. Lift, then catch with one thumb per half. Aim for the bolts. Slide together to balance.'
-      : 'Pop at the marker. Press Space or click again when the grip faces up. Balance with A and D.',
-  );
   const cards = Array.from($('courses').children);
   cards.forEach((c, i) => c.style.setProperty('--card', 'url("' + [coast, yard, night][i] + '")'));
+  // Keep the latest spot's screen contacts in memory only. Capture before
+  // the gesture handler can change scenes on an early or wrong pop.
+  const tracks = [[], []], fingers = new Map();
+  function clearTouches() {
+    fingers.clear();
+    for (const points of tracks) points.length = 0;
+  }
+  function trace(e) {
+    if (!isActive || mode !== 'ride' || e.pointerType !== 'touch') return;
+    const id = e.pointerId;
+    if (e.type === 'pointerdown' && fingers.size < 2)
+      fingers.set(id, fingers.size && fingers.values().next().value === 0 ? 1 : 0);
+    const slot = fingers.get(id);
+    if (slot === undefined) return;
+    const up = e.type === 'pointerup' || e.type === 'pointercancel';
+    if (up) fingers.delete(id);
+    const points = tracks[slot], last = points.at(-1);
+    // One move per game frame suffices, even on high-frequency touch panels.
+    if (e.type === 'pointermove' && last?.at === line.clock && !last.up) points.pop();
+    points.push({
+      at: line.clock,
+      x: e.clientX / innerWidth,
+      y: e.clientY / innerHeight,
+      aspect: innerWidth / innerHeight,
+      fisheye: s.fisheye,
+      up,
+    });
+  }
+  if (touchDevice)
+    for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'])
+      $('ride').addEventListener(type, trace, { capture: true, passive: true });
+  function drawTouches(at) {
+    tracks.forEach((points, i) => {
+      const p = points.findLast((p) => p.at <= at);
+      const ring = $('replayTouches').children[i];
+      ring.hidden = !p || (p.up && at - p.at > 0.08) || p.fisheye !== s.fisheye ||
+        Math.abs(p.aspect - innerWidth / innerHeight) > 0.015;
+      if (ring.hidden) return;
+      ring.style.translate = p.x * innerWidth + 'px ' + p.y * innerHeight + 'px';
+      ring.style.opacity = p.up ? 0.5 : 1;
+    });
+  }
   const scene = (v) => {
     mode = v;
     document.body.dataset.scene = v;
@@ -83,6 +131,7 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
       runScore: v === 'ride',
       railRide: v === 'ride',
       replayPanel: v === 'replay',
+      replayTouches: v === 'replay' && returning === 'miss',
       runEnd: ['result', 'pause', 'miss'].includes(v),
     }))
       show(k, yes);
@@ -92,16 +141,30 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
     drag = null;
   };
   function next(n, light = true) {
+    clearTouches();
+    lastMiss = tape = null;
     id = (n + 3) % 3;
     const run = runs[id];
     if (light) visualSetting('skies', run.sky);
-    line = new Line(id, localStance, sound, touchDevice, trickRate());
+    line = new Line(id, localStance, cue, touchDevice, trickRate(), creative);
     forced = false;
     turn = 0;
     goalEye = 0;
     zoom = 1;
     if (mode !== 'ready') eye = 0;
     scene('ready');
+    if (!records.has(creative)) records.set(creative, runs.map((run) => readBest(run.i, creative)));
+    bests = records.get(creative);
+    $('calledLine').setAttribute('aria-pressed', !creative);
+    $('ownLine').setAttribute('aria-pressed', creative);
+    set(
+      'streetIntro',
+      creative
+        ? 'Swipe any trick and lift both thumbs. Match the arrows for +150. Consecutive repeats score 20% less.'
+        : touchDevice
+          ? 'Match the arrows on every spot. Lift, then catch with one thumb per half. Slide together to balance.'
+          : 'Pop at the marker. Press Space or click again when the grip faces up. Balance with A and D.',
+    );
     set('lineName', run.name);
     set('rank', run.skill);
     set('meetNo', 'Line ' + pad(id + 1) + ' / 03   ·   5 spots');
@@ -120,8 +183,10 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
   }
   function start() {
     closePops();
+    clearTouches();
+    lastMiss = tape = null;
     record = false;
-    line = new Line(id, localStance, sound, touchDevice, trickRate());
+    line = new Line(id, localStance, cue, touchDevice, trickRate(), creative);
     forced = false;
     turn = eye = goalEye = 0;
     zoom = 1;
@@ -132,12 +197,16 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
   let displayedGate, displayedCount;
   function lineStart() {
     displayedGate = displayedCount = -1;
-    set('runTag', runs[id].name);
+    set('runTag', runs[id].name + (creative ? '  /  Own line' : ''));
     $('landings').innerHTML = '<b></b>'.repeat(5);
   }
   function finish(result) {
     const won = result === 'result',
       paused = result === 'pause';
+    if (result === 'miss' && mode === 'ride') {
+      if (touchDevice && line.phase === 'catch') line.hint = catchHint?.() || line.hint;
+      lastMiss = line.missedSpot(s.placement);
+    }
     const caught = line.tape.results.filter((r) => r.catchGrade);
     if (won) {
       turn = goalEye = eye = 0;
@@ -148,13 +217,13 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
     scene(result);
     set(
       'endTag',
-      won
+      (creative ? 'Own line  /  ' : '') + (won
         ? record
           ? 'New personal best'
           : 'Line complete'
         : paused
           ? 'Paused  /  ' + runs[id].name
-          : 'Spot ' + pad(line.gate + 1) + '  ·  ' + names[line.obstacle.kind],
+          : 'Spot ' + pad(line.gate + 1) + '  ·  ' + names[line.obstacle.kind]),
     );
     set('endTitle', won ? fmt(line.score) + ' pts' : paused ? 'Time out' : line.reason);
     set(
@@ -175,7 +244,8 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
           : line.hint,
     );
     set($('tryRun').querySelector('span'), won ? 'Ride again' : paused ? 'Resume' : 'Retry spot');
-    show('review', won);
+    show('review', !paused);
+    set($('review').lastElementChild, won ? 'Replay' : 'Watch miss');
     $('splits').replaceChildren();
     if (won)
       line.tape.results.forEach((r, i) => {
@@ -209,17 +279,22 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
       if (filmTime >= length) filmTime = 0;
       return;
     }
-    if (mode === 'miss') {
-      line.retry();
-      scene('ride');
-      sound('go');
-      return;
-    }
+    if (mode === 'miss') return retrySpot();
     if (!touchDevice) playInput();
   }
-  function playInput(input) {
+  function retrySpot() {
+    clearTouches();
+    lastMiss = tape = null;
+    eye = turn = goalEye = 0;
+    zoom = 1;
+    forced = false;
+    line.retry();
+    scene('ride');
+    sound('go');
+  }
+  function playInput(input, flick) {
     if (line.phase === 'pop') line.trickRate = trickRate();
-    line.press(input);
+    line.press(input, flick);
     if (line.state === 'miss') finish('miss');
     return line.state === 'ride';
   }
@@ -235,17 +310,21 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
     if (mode !== 'replay') returning = mode;
     scene('replay');
     tape = data;
-    length = tape.frames.at(-1)[0];
+    offset = tape.frames[0][0];
+    length = (tape.miss ? tape.miss.at + 0.65 : tape.frames.at(-1)[0]) - offset;
     filmTime = 0;
     forced = false;
     playing = true;
-    rate = 1;
-    set('filmRate', '1×');
+    rate = tape.miss ? 0.5 : 1;
+    set('filmRate', rate + '×');
+    show('filmRetry', !!tape.miss);
+    show('replayPOV', !tape.miss);
     zoom = 1;
     eye = turn = goalEye = 0;
     $('tape').max = length;
     $('instants').replaceChildren();
-    set('filmTitle', 'Replay  /  ' + runs[id].name);
+    const title = tape.miss ? 'Miss  /  Spot ' + pad(line.gate + 1) : 'Replay  /  ' + runs[id].name;
+    set('filmTitle', title + (tape.creative ? '  /  Own line' : ''));
     tape.results.forEach((r, i) => {
       const b = document.createElement('button');
       b.textContent = pad(i + 1);
@@ -255,6 +334,7 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
       $('instants').append(b);
     });
     if (slot !== undefined) jump(slot);
+    onReplay(0);
   }
   function jump(i) {
     const r = tape.results[i];
@@ -267,7 +347,7 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
   }
   function exitReplay() {
     if (returning === 'ready') next(id, false);
-    else finish('result');
+    else finish(returning);
   }
   function step(delta) {
     filmTime = clamp(filmTime + delta, 0, length);
@@ -281,14 +361,32 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
     const prev = filmTime;
     if (playing) {
       filmTime = Math.min(length, filmTime + dt * rate);
-      for (const [at, c] of tape.cues) if (at > prev && at <= filmTime && c !== 'tick') sound(c);
+      for (const [at, c] of tape.cues)
+        if (at > prev + offset && at <= filmTime + offset && c !== 'tick') sound(c);
       if (filmTime >= length) playing = false;
     }
-    const f = frameAt(tape, filmTime);
-    const r = tape.results[Math.min(4, f.gate)];
+    const at = filmTime + offset;
+    const f = frameAt(tape, at);
+    // Scrubbing and playback show the recorded foot order, including
+    // either thumb arriving first. Old tapes may have only a single cue.
+    for (let i = tape.cues.length - 1; i >= 0; i--) {
+      const [time, cue] = tape.cues[i];
+      if (time > at) continue;
+      if (time < at - 0.093) break;
+      if (!/^(plant|catch)(Front|Back)$/.test(cue)) continue;
+      const foot = cue.endsWith('Front') ? 'front' : 'back';
+      f.shoeCues ??= { front: -1, back: -1 };
+      if (f.shoeCues[foot] < 0) f.shoeCues[foot] = time;
+    }
+    const r = tape.miss ?? tape.results[Math.min(4, f.gate)];
+    if (tape.miss) {
+      missTime = Math.max(0, at - r.at);
+      f.miss = at >= r.at && r.miss;
+      drawTouches(at);
+    }
     const tr = tricks[f.idx];
     set('filmMove', f.gate >= 5 ? 'Finish' : tr.name);
-    set('filmDetail', f.gate >= 5 ? fmt(tape.score) + ' points' : r.rating + '  ·  Pop ' + feedback(r));
+    set('filmDetail', r.reason || (f.gate >= 5 ? fmt(tape.score) + ' points' : r.rating + '  ·  Pop ' + feedback(r)));
     set('stamp', filmTime.toFixed(2) + ' / ' + length.toFixed(1) + ' s');
     if (playing !== $('freezeRun')._isPlaying) {
       icon($('freezeRun').firstElementChild, playing ? 'pause' : 'play');
@@ -299,6 +397,7 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
     return f;
   }
   function toggleEye() {
+    if (mode === 'replay' && tape.miss) return;
     forced = !forced;
     turn = 0;
     zoom = 1;
@@ -343,6 +442,14 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
   }
   for (const [control, f] of Object.entries({
     launch: action,
+    calledLine: () => {
+      creative = false;
+      next(id, false);
+    },
+    ownLine: () => {
+      creative = true;
+      next(id, false);
+    },
     hit: action,
     runStance: toggleStance,
     bestFilm: () => review(bests[id]),
@@ -350,7 +457,8 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
     moveR: () => line.select(line.idx + 1),
     holdRun: pause,
     tryRun: action,
-    review: () => review(line.tape),
+    review: () => review(mode === 'miss' ? lastMiss : line.tape),
+    filmRetry: retrySpot,
     returnHome: () => next(id, false),
     doneFilm: exitReplay,
     replayPOV: toggleEye,
@@ -385,6 +493,7 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
     const { phase, obstacle, tilt } = line;
     if (phase === 'pop') {
       if (meter.active) return 'Pop now';
+      if (creative) return 'Any trick  ·  ' + tricks[obstacle.call].name + ' +150';
       return touchDevice ? moveHint(tr) : 'Pop at the marker';
     }
     if (phase === 'catch') {
@@ -442,7 +551,7 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
     const cue = tricks[o.call].name,
       tr = tricks[line.idx];
     set('objective', pad(line.gate + 1) + ' / 05    ·    ' + (bal ? tr.name : targetName(o)));
-    set('lineTrick', bal ? targetName(o) : tr.name);
+    set('lineTrick', bal ? targetName(o) : pop && creative ? 'Own line' : tr.name);
     set('callBonus', line.idx === o.call ? 'Called trick  +150' : cue + '  +150');
     show('hit', !touchDevice && !bal);
     show('balKeys', bal && !touchDevice);
@@ -489,13 +598,24 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
   }
   function update(dt, control) {
     if (mode === 'ready') idle += dt;
+    // A browser cancellation can interrupt a one-foot catch while the
+    // orientation screen or another system surface covers the deck.
+    if ((mode === 'ride' || mode === 'pause') && line.phase === 'catch' && catchInterrupted?.()) {
+      clearTouches();
+      line.retry(true);
+      finish('pause');
+      set('endTitle', 'Touch interrupted');
+      set('endCopy', 'Resume from this spot. Your score and streak are safe.');
+    }
     if (mode === 'ride') {
+      const gate = line.gate;
       const press = (...ks) => Number(ks.some((k) => keys.has(k)));
       line.advance(
         dt,
         touchDevice ? control : press('KeyD', 'ArrowRight') - press('KeyA', 'ArrowLeft'),
         s.plants,
       );
+      if (gate !== line.gate) clearTouches();
       if (line.state === 'miss') finish('miss');
       else if (line.state === 'result') {
         line.tape.score = line.score;
@@ -503,7 +623,7 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
         if (record) {
           bests[id] = line.tape;
           try {
-            localStorage.setItem(memory(id), JSON.stringify(line.tape));
+            localStorage.setItem(memory(id, creative), JSON.stringify(line.tape));
           } catch {}
         }
         finish('result');
@@ -525,9 +645,10 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
     eye = mix(eye, goalEye, smooth);
     s.goofy = mode === 'replay' ? tape.goofy : localStance;
     const look = (ready ? 0.943 : f.look) * (1 - eye);
-    const miss = mode === 'miss' && f.miss;
-    if (miss) missTime += dt;
-    const saved = f !== line ? (mode === 'replay' ? tape : line.tape).results[f.gate] : null;
+    const miss = (mode === 'miss' || mode === 'replay') && f.miss;
+    if (mode === 'miss' && miss) missTime += dt;
+    const data = mode === 'replay' ? tape : line.tape;
+    const saved = f !== line ? data.miss ?? data.results[f.gate] : null;
     const caughtAt =
       f === line
         ? f.caughtAt
@@ -546,6 +667,7 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
       z,
       dist: d,
       idx: f.idx,
+      flick: f.flick,
       t: miss ? Math.min(1.14, f.t + missTime * 0.72) : f.t,
       caughtAt,
       replayPlants: f === line ? null : f.plants,
@@ -561,8 +683,10 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
       yaw: turn + (ready ? 0.024 * Math.sin(idle * 0.45) : 0),
       line: {
         route,
+        creative,
         d,
         clock: f.clock,
+        shoeCues: f.shoeCues,
         gate: f.gate,
         speed: line.speed,
         height: f.height,
@@ -578,11 +702,13 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
         boost: ready ? -7 : 2 + f.scale * 2,
       },
     });
-    const moving = mode === 'ride' || (mode === 'replay' && playing);
+    const moving = mode === 'ride' ||
+      (mode === 'replay' && playing && (!tape.miss || filmTime + offset < tape.miss.at));
     rolling(moving ? line.speed : 0, (f.t > 0.41 && f.t < 0.96) || (!f.grind && f.height > 0.05), {
       x,
       z,
       carve: s.steer,
+      manual: f.manual,
       grind: f.grind === 1 ? 'rail' : f.grind === 2 ? 'box' : false,
       night: s.style >= 2,
       slow: f.scale * (mode === 'replay' ? rate : 1),
@@ -616,9 +742,15 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
       line.load(amount);
       s.t = line.t;
     },
-    launch(index) {
+    launch(index, flick) {
       if (boardPhase() !== 'setup' || !Number.isInteger(index) || !tricks[index]) return false;
-      return playInput(index);
+      return playInput(index, flick);
+    },
+    flick(value) {
+      if (boardPhase() === 'air' && line.t < 0.411) line.flick = value;
+    },
+    plant(foot) {
+      if (boardPhase() === 'air') line.signal(foot === 'front' ? 'plantFront' : 'plantBack');
     },
     catchBoard(placement) {
       return boardPhase() === 'air' && playInput(placement);
@@ -633,6 +765,9 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
     },
     leave() {
       isActive = false;
+      clearTouches();
+      lastMiss = tape = null;
+      s.flick = 1;
       show('runHUD', false);
       s.line = null;
       s.caughtAt = null;
@@ -658,7 +793,7 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
         }
         return;
       }
-      if (mode === 'replay' || mode === 'ready') {
+      if ((mode === 'replay' && !tape.miss) || mode === 'ready') {
         drag = [e.clientX, e.clientY, turn, goalEye];
         e.target.setPointerCapture(e.pointerId);
       }
@@ -675,6 +810,7 @@ export function streetController({ s, keys, visualSetting, closePops, trickRate 
       keys.delete('KeyD');
     },
     wheel(d) {
+      if (mode === 'replay' && tape.miss) return;
       zoom = clamp(zoom * Math.exp(-d * 0.001), 0.78, 1.42);
     },
   };

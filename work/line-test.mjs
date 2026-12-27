@@ -396,3 +396,144 @@ for (const run of runs) {
     }
   }
 }
+
+// The suggested move in Own line is only a bonus. Exercise all 120
+// combinations of gesture and spot, including catches on returning grip.
+for (const run of runs) {
+  for (const [gate, spot] of run.route.entries()) {
+    for (const [idx, trick] of tricks.entries()) {
+      const l = new Line(run.i, !!(idx % 2), undefined, true, 1, true);
+      l.gate = gate;
+      l.d = spot.takeoff - l.speed * 0.3;
+      l.begin();
+      advanceTo(l, () => l.meter().amt >= 0);
+      l.press(99);
+      assert.equal(l.phase, 'pop');
+      const flick = idx % 2 ? 1.16 : 0.84;
+      l.press(idx, flick);
+      assert.equal(l.phase, 'catch');
+      assert.equal(l.idx, idx);
+      advanceTo(l, () => catchReady(trick, l.t, flick));
+      l.signal('plantBack');
+      l.press({ ...grip(0), last: 'front' });
+      assert.equal(l.phase, 'lock');
+      while (l.state === 'ride' && !l.tape.results.length && l.clock < 8)
+        l.advance(1 / 60, correction(l), heldFeet);
+      const r = l.tape.results[0];
+      assert.equal(r?.idx, idx, l.reason);
+      assert.equal(r.flick, flick);
+      assert.ok(l.tape.cues.some(([, cue]) => cue === 'catchFront'));
+      assert.equal(l.tape.creative, true);
+    }
+    if (!spot.isLong) continue;
+    const pitch = [-1, 1].map((dir) => {
+      const l = landOn(run, gate);
+      l.advance(0.36, hold(0.32 * dir), heldFeet);
+      assert.equal(l.state, 'ride');
+      const amount = l.manual;
+      l.advance(0.4, missing, heldFeet);
+      const tape = l.missedSpot();
+      assert.match(tape.miss.reason, /^Lost (contact|balance)$/);
+      assert.ok(Math.abs(frameAt(tape, l.startBal + 0.36).manual - amount) < 0.003);
+      return amount;
+    });
+    if (spot.kind === 'rail') assert.deepEqual(pitch, [0, 0]);
+    else assert.ok(pitch[0] >= 0.72 && pitch[1] <= 1.28 && pitch[1] - pitch[0] > 0.08);
+  }
+}
+console.log('Own line, 120 trick and spot combinations, manual pitch and replay passed');
+
+// On the same First Light gap, round-trip two different choices through
+// complete saved replays, not just the single-obstacle simulation.
+for (const goofy of [false, true]) {
+  for (const choice of [0, 2]) {
+    const l = new Line(0, goofy, undefined, true, 0.5, true);
+    const hovering = { front: 0, back: 0 };
+    for (let i = 0; i < 3000 && l.state === 'ride'; i++) {
+      if (l.phase === 'pop' && l.meter().amt >= 0) {
+        l.load(1);
+        l.press(l.gate === 1 ? choice : l.obstacle.call, 1.08);
+      } else if (l.phase === 'catch' && l.t >= 0.805 && catchReady(tricks[l.idx], l.t, l.flick)) {
+        l.signal('plantBack');
+        l.press({ ...grip(0), last: 'front' });
+      }
+      l.advance(1 / 60, correction(l), l.phase === 'catch' ? hovering : heldFeet);
+    }
+    assert.equal(l.state, 'result', l.reason);
+    const tape = JSON.parse(JSON.stringify(l.tape));
+    assert.equal(tape.goofy, goofy);
+    assert.equal(tape.results.length, 5);
+    const gap = tape.results[1];
+    assert.equal(gap.idx, choice);
+    const f = frameAt(tape, gap.apex);
+    assert.equal(f.gate, 1);
+    assert.equal(f.idx, choice);
+    assert.equal(f.flick, 1.08);
+    assert.deepEqual(f.plants, hovering);
+    const deck = new Object3D(), front = new Object3D(), back = new Object3D();
+    pose(tricks[f.idx], f.t, deck, front, back, { ...f, goofy: tape.goofy, caughtAt: Infinity });
+    assert.ok(deck.position.y > 0.25 && front.position.y > deck.position.y && back.position.y > deck.position.y);
+    const [caught] = tape.cues.find(([at, cue]) => at > gap.apex && cue === 'catchFront');
+    const landed = frameAt(tape, caught + 0.12);
+    assert.deepEqual(landed.plants, heldFeet);
+    assert.deepEqual(landed.placement, gap.placement);
+    assert.ok(Math.abs(frameAt(tape, caught).t - gap.caughtAt) < 0.002);
+  }
+}
+console.log('First Light gap kickflip and tre replay passed in regular and goofy');
+
+// Simulate a late second foot at the next checkpoint. A temporary clip
+// needs the original clock, partial catch and cues, but no earlier landings.
+{
+  const l = new Line(0, true, undefined, true, 0.5, true);
+  const launch = (idx) => {
+    advanceTo(l, () => l.meter().amt >= 0);
+    l.press(idx, 1.13);
+    advanceTo(l, () => l.t >= 0.805);
+  };
+  launch(4);
+  l.signal('plantFront');
+  l.press({ ...grip(0), last: 'back' });
+  advanceTo(l, () => l.gate === 1);
+  const score = l.score;
+  assert.ok(score > 0);
+  assert.ok(l.tape.cues.some(([, cue]) => cue === 'catchBack'));
+  assert.equal(frameAt(l.tape, l.tape.results[0].apex).flick, 1.13);
+  const checkpoint = l.mark.clock;
+  launch(0);
+  l.signal('plantFront');
+  l.retry(true);
+  assert.equal(l.gate, 1);
+  assert.equal(l.chain, 1);
+  assert.equal(l.score, score);
+  assert.equal(l.retries, 0);
+  assert.equal(l.tape.cues.filter(([, cue]) => cue === 'plantFront').length, 1);
+  launch(1);
+  const apex = l.apex;
+  l.signal('plantFront');
+  const contact = { front: grip(0).front, back: null };
+  while (l.state === 'ride') l.advance(1 / 60, 0, { front: 1, back: 0 });
+  const clip = l.missedSpot(contact);
+  assert.ok(Math.abs(clip.frames[0][0] - checkpoint) < 0.0001);
+  assert.ok(clip.cues.every(([at]) => at >= checkpoint));
+  assert.equal(clip.cues.at(-1)[1], 'bail');
+  assert.equal(clip.miss.reason, 'Missed the catch');
+  assert.equal(clip.miss.miss, 'late');
+  assert.equal(frameAt(clip, apex).flick, 1.13);
+  assert.equal(frameAt(clip, checkpoint).flick, 1);
+  assert.equal(frameAt(clip, clip.miss.at).placement, contact);
+  assert.deepEqual(frameAt(clip, clip.miss.at).plants, { front: 1, back: 0 });
+  l.retry();
+  assert.equal(l.clock, checkpoint);
+  assert.equal(l.score, score);
+  assert.equal(l.flick, 1);
+  assert.equal(l.tape.results.length, 1);
+  assert.ok(!l.tape.cues.some(([, cue]) => cue === 'bail'));
+  assert.equal(l.missedSpot(), null);
+  launch(4);
+  l.press(grip(0));
+  advanceTo(l, () => l.gate === 2);
+  assert.ok(l.tape.results[1].pts < score, 'Consecutive Ollie loses repeat points and gap call bonus');
+  assert.equal(frameAt(clip, apex).idx, 1, 'Retry must leave missed trick intact');
+}
+console.log('Failed-spot clip, split catch, retry isolation and repeat scoring passed');

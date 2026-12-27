@@ -6,9 +6,9 @@ A first-person skateboarding game for two thumbs. Snap the tail, flick the deck,
 
 ![Mode selection, a kickflip in Practice and the speed controls](outputs/SOLE-modes.jpg)
 
-- **Practice** lets you slow down eight tricks, follow each shoe and try the catch yourself.
-- **Street** takes you across three routes. Keep your thumbs on the board to balance grinds and manuals.
-- **Challenge** calls five tricks in a row and scores your catches.
+- **Practice** starts with an optional guided ollie. Learn eight tricks, slow down the demo and trace either foot on tre and varial flips.
+- **Street** offers three routes. Follow the calls or choose your own tricks at each spot. Balance rails and manuals with your thumbs, then replay a miss to see where you touched.
+- **Challenge** scores a set of five. Retry the same calls, draw a fresh set or compare the daily five with friends.
 
 Turning your device upright pauses the game. Turn it sideways to resume. If you were balancing, put both thumbs back on the board to continue.
 
@@ -22,11 +22,10 @@ Use Node.js 22 and npm. Run these commands from the repository root.
 cd work
 npm ci
 npm run build
-node catch-test.mjs
-node line-test.mjs
+npm run test:logic
 ```
 
-The build writes `outputs/SOLE.html` at the repository root. With Chrome installed, run `npm test` and `node touch-test.mjs --quick` from `work/` to exercise the game offline.
+The build writes `outputs/SOLE.html` at the repository root. With Chrome installed, run `npm test` from `work/` to exercise the game offline. The extended suites are `npm run test:mobile` and `npm run test:street`.
 
 See the [controls, trick guide and test instructions](work/README.md) and [asset credits](work/Credits.txt). The packed skies are included. The optional `work/pack-sky.mjs` converter needs local `sunset.hdr`, `day.hdr` and `dusk.hdr` files in `work/`, plus FFmpeg and cwebp.
 

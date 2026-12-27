@@ -1,0 +1,30 @@
+<dialog id="fivePanel" aria-labelledby="fiveTitle" aria-describedby="fiveHint">
+  <div class="fiveTop">
+    <span id="fiveLabel">Challenge</span>
+    <button id="fiveCopy" aria-live="polite" hidden>Copy result</button>
+    <button id="fiveModes"><i data-icon="grid"></i>Modes</button>
+  </div>
+  <div class="fiveBody">
+    <div class="fiveSummary">
+      <h2 id="fiveTitle">Your five</h2>
+      <div class="fivePoints"><b id="fiveScore"></b> pts <span id="fiveLanded"></span></div>
+      <dl>
+        <div><dt>Last try on this five</dt><dd><small id="fiveDelta"></small><b id="fivePrevious"></b></dd></div>
+        <div><dt id="fiveBestLabel">Best full line</dt><dd id="fiveBest"></dd></div>
+        <div><dt>Clean tricks</dt><dd id="fiveMastered"></dd></div>
+      </dl>
+      <p id="fiveHint"></p>
+    </div>
+    <ol id="fiveCalls" aria-label="Tricks in order"></ol>
+  </div>
+  <div id="fiveFallback" hidden>
+    <label for="fiveText">Select and copy your result</label>
+    <textarea id="fiveText" rows="4" readonly></textarea>
+  </div>
+  <div class="fiveActions">
+    <button id="fiveResume">Continue</button>
+    <button id="fiveRetry">Retry same five</button>
+    <button id="fiveNew">New five</button>
+    <button id="fiveDaily">Daily five</button>
+  </div>
+</dialog>

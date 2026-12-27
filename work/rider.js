@@ -367,12 +367,12 @@ function pattern() {
       for (let x = 0; x <= nx; x++) {
         const u = x / nx,
           v = y / ny;
-        const [p, shade = 1, s = u, t = v, weight = 0] = fn(u, v, x, y);
+        const [p, shade = 1, s = u, t = v, weight = 0, roughness = fabric[0]] = fn(u, v, x, y);
         pos.push(0.001 * p.x, 0.001 * p.y, 0.001 * p.z);
         const c = max(0.005, shade);
         rgb.push(base.r * c, base.g * c, base.b * c);
         tex.push(s, t);
-        surfaces.push(fabric[0], fabric[1], fabric[2]);
+        surfaces.push(roughness, fabric[1], fabric[2]);
         if (weight !== 0 && softStart < 0) softStart = pos.length - 3;
         if (softStart >= 0) flex.push(weight);
         const i = start + x + y * (nx + 1);
@@ -414,7 +414,7 @@ function pattern() {
         const a = u * tau,
           x = cos(a),
           y = sin(a);
-        let brightness = (0.66 + 0.34 * y) * (shade ? shade(v, u) : 1);
+        let brightness = 0.66 + 0.34 * y;
         let along = w * x,
           up = h * y;
         if (tape) {
@@ -423,11 +423,14 @@ function pattern() {
           const sag = 0.07 * sin(12 * v + 4.1 * x) + 0.12 * edge;
           along = w * x * (1.065 - 0.34 * pinch);
           up = h * Math.sign(y) * pow(abs(y), 0.69) * (0.84 + 0.16 * pinch + sag);
-          brightness *= 0.93 + edge * 0.23 - 0.22 * pinch - 0.19 * gauss((abs(x) - 0.59) / 0.09);
+          // Keep the rounded hem light, with a narrow groove inside it.
+          const hem = gauss((abs(x) - 0.92) / 0.087);
+          brightness *= 1.09 + 0.31 * hem - 0.28 * pinch - 0.39 * gauss((abs(x) - 0.67) / 0.17);
         }
+        const surface = p.clone().addScaledVector(r, along).addScaledVector(n, up);
         return [
-          p.clone().addScaledVector(r, along).addScaledVector(n, up),
-          brightness,
+          surface,
+          shade ? brightness * shade(v, u, surface) : brightness,
           tape ? 0.048 * x : 0.087 * u,
           v * repeats,
           weight ? weight(v) : 0,
@@ -556,8 +559,11 @@ function shoe(side, mat) {
     const streak = sin(p.z * 1.77 + height * 0.43 + 4 * side) * 0.11 + sin(p.z * 0.48 + height * 0.32) * 0.12;
     const toe = gauss((outer - 39) / 16) * gauss((p.z + 94) / 33);
     const heel = gauss((outer - 19) / 26) * gauss((p.z - 127) / 21);
-    const tip = gauss((p.z + 139) / 11);
-    const pressure = 0.66 * toe + 0.43 * heel + 0.25 * tip;
+    const tip = gauss((p.z + 137) / 13);
+    // Dirt collects along the joint above the tread, even on the inside
+    // edge. Keep the deeper transfer from the grip on the flick side.
+    const dust = gauss((height - 5.8) / 4.6) * (0.21 + 0.08 * sin(p.z * 0.16 + side));
+    const pressure = 0.61 * toe + 0.43 * heel + 0.33 * tip + dust;
     return 1 - clamp(pressure * (0.69 + streak + 0.48 * gauss((height - 7) / 5)), 0, 0.78);
   }
   function band(rows, hex) {
@@ -585,14 +591,16 @@ function shoe(side, mat) {
     ],
     0x876049,
   );
+  // Shade the recessed edges of the foxing tape at construction time.
+  // Leave a narrow raised lip to catch the sun above the dark pinstripe.
   band(
     [
-      [3, -1, 0.8],
-      [3.7, -0.12],
-      [5, 0, 0.94],
-      [7, 0],
-      [16, -0.6],
-      [17.5, -0.95],
+      [3, -1, 0.52],
+      [3.7, -0.12, 0.83],
+      [5, 0, 0.63],
+      [7, 0, 0.75],
+      [16, -0.6, 0.94],
+      [17.5, -0.95, 0.54],
     ],
     0xfff6e5,
   );
@@ -607,11 +615,11 @@ function shoe(side, mat) {
   );
   band(
     [
-      [19.5, -0.64, 0.9],
-      [20, -0.72],
+      [19.5, -0.64, 0.58],
+      [20, -0.72, 0.86],
       [22, -1.1],
-      [23, -2.8],
-      [22, -5, 0.55],
+      [23, -2.8, 0.68],
+      [22, -5, 0.32],
     ],
     0xfffaee,
   );
@@ -637,7 +645,8 @@ function shoe(side, mat) {
         0x7e4931,
       );
     }
-  // Diamond-stamped toe bumper, individually abraded from flicks.
+  // Keep four samples per diamond across the bumper. Finer stamps
+  // alias into wide stripes on this 60-column grid.
   patch(
     60,
     9,
@@ -647,7 +656,8 @@ function shoe(side, mat) {
       p.y += 4 + 12 * v;
       return [
         p,
-        (1 - 0.1 * sin(62 * PI * u + 8 * PI * v) * sin(62 * PI * u - 8 * PI * v) - 0.1 * rand()) *
+        (0.68 + 0.26 * v - 0.16 * gauss((v - 0.22) / 0.1) - 0.1 * rand()) *
+          (1 + 0.27 * cos(30 * PI * u) * cos(5 * PI * v)) *
           transfer(p, 4 + 12 * v),
         u,
         v * 0.16,
@@ -729,6 +739,11 @@ function shoe(side, mat) {
       (1 - 0.66 * gauss((abs(f) - 1) / 0.105))
     );
   }
+  const seam = (f) => -113 + 24 * pow(min(1, abs(f) / 0.55), 2) + 47 * ease((abs(f) - 0.24) / 0.25);
+  const piping = gather(42, (t) => {
+    const f = 1.38 * t - 0.69;
+    return pos(f, seam(f), 1.64);
+  });
   fabricType(LEATHER);
   patch(
     48,
@@ -737,7 +752,16 @@ function shoe(side, mat) {
       const f = u * 2 - 1,
         z = -138 * cos(v * PI);
       const tongueShadow = 0.56 * ease((z + 69) / 14) * ease((120 - z) / 10);
-      return [pos(f, z), shading(f, z) * (1 - tongueShadow), f * 0.47, z / 126];
+      // Bake the shadow of the raised piping onto the recessed leather.
+      // The centre of the padded vamp picks up a softer, polished highlight.
+      const p = pos(f, z);
+      let shade = shading(f, z) * (1 - tongueShadow);
+      if (z > -33) return [p, shade, f * 0.47, z / 126];
+      let dist2 = Infinity;
+      for (const edge of piping) dist2 = min(dist2, p.distanceToSquared(edge));
+      const polish = gauss((z + 94) / 17) * gauss(f / 0.28);
+      shade *= (1 - 0.85 * exp(-dist2 / 32)) * (1 + 0.35 * polish);
+      return [p, shade, f * 0.47, z / 126, 0, LEATHER[0] - 0.17 * polish];
     },
     0x626263,
   );
@@ -755,30 +779,32 @@ function shoe(side, mat) {
 
   // The suede toe guard wraps around the perforated, padded vamp.
   fabricType(NUBUCK);
-  const seam = (f) => -113 + 24 * pow(min(1, abs(f) / 0.55), 2) + 47 * ease((abs(f) - 0.24) / 0.25);
   patch(
     68,
     36,
     (u, v) => {
       const f = 2 * u - 1,
         z = mix(-138, seam(f), v);
+      // Abrasion flattens and lightens the nap around the leading curve.
+      // Vary its roughness in shoe space so the light moves over the wear.
+      const wear = gauss((z + 124 - 19 * f * f + 2 * sin(16 * f + side)) / 10) * gauss(f / 0.62);
+      const edge = 1 - 0.53 * gauss((v - 1) * 29) + 0.32 * gauss((v - 0.95) * 27);
+      const rimShade = (1 - 0.45 * gauss((abs(f) - 0.89) / 0.15)) * (1 - 0.53 * gauss((z + 137) / 4));
       return [
         pos(f, z, 1.65),
-        shading(f, z) * (1 - 0.53 * gauss((v - 1) * 29) + 0.32 * gauss((v - 0.95) * 27)),
+        shading(f, z) * edge * rimShade * (1 + 0.87 * wear),
         f * 0.53,
         z / 98,
+        0,
+        NUBUCK[0] - 0.31 * wear,
       ];
     },
     0x423f3c,
   );
-  const line = gather(42, (t) => {
-    const f = 1.38 * t - 0.69;
-    return pos(f, seam(f), 1.64);
-  });
-  cord(line, 1.62, 1.34, 0x201e20, 7, 64);
+  cord(piping, 1.62, 1.34, 0x201e20, 7, 64);
   // The cut leather edge beside the dark piping has lost its surface dye.
   cord(
-    line.map((p) => p.clone().add(V(0, 1.18, 0))),
+    piping.map((p) => p.clone().add(V(0, 1.18, 0))),
     0.49,
     0.47,
     0x917e6e,
@@ -808,7 +834,8 @@ function shoe(side, mat) {
         (u, v) => {
           const r = v === 0.5 ? 1.04 : v * 1.85;
           const p = pos(f + r * 0.014 * cos(u * tau), z + r * sin(u * tau), v * 0.66 + 0.23);
-          return [p, v < 1 ? 0.071 : 0.73 + 0.25 * sin(u * tau), u * 0.02, v * 0.012];
+          const rim = 1.06 + 0.58 * sin(u * tau);
+          return [p, v < 1 ? 0.037 : rim, u * 0.02, v * 0.012, 0, v < 1 ? 0.95 : 0.47];
         },
         0x9c9487,
       );
@@ -991,6 +1018,42 @@ function shoe(side, mat) {
     },
     0x817974,
   );
+  // The fixed lacing follows the padded tongue. Keep each centreline for
+  // the contact shading pass when constructing the shoe, in millimetres.
+  function crossing(i, j, s, lift) {
+    const a = eye(s, i),
+      b = eye(-s, j);
+    const points = gather(11, (t) => {
+      const p = a.clone().lerp(b, t);
+      const f = clamp((p.x - center(p.z)) / (width(p.z) - 3), -0.9, 0.9);
+      const arc = pow(max(0, sin(PI * t)), 0.46);
+      p.z += arc * (0.72 * sin(i * 2.19 + s) - 1.32 + 0.42 * sin(i + 6 * t));
+      p.y =
+        pos((Math.asin(f) * 2) / PI, p.z, 4.85).y +
+        arc * (3.95 + lift * pow(arc, 3) + 0.6 * sin(3.3 * t + i * 1.3));
+      return p;
+    });
+    const spans = points.slice(1).map((b, i) => new T.Line3(points[i], b));
+    return { points, spans, twist: 0.32 * s + 0.13 * sin(i * 1.7) };
+  }
+  const toeRun = crossing(0, 0, 1, 0);
+  const rows = [toeRun];
+  for (let i = 0; i < 5; i++) {
+    const under = crossing(i, i + 1, -1, 0);
+    const over = crossing(i, i + 1, 1, 3.64);
+    if (i === 0) toeRun.cover = [...under.spans, ...over.spans];
+    under.cover = over.spans;
+    rows.push(under, over);
+  }
+  const bed = rows.flatMap((row) => row.spans);
+  const closest = V();
+  function distanceSq(p, segments) {
+    let d2 = Infinity;
+    for (const segment of segments)
+      d2 = min(d2, segment.closestPointToPoint(p, true, closest).distanceToSquared(p));
+    return d2;
+  }
+
   // A quilted tongue with soft ribs at the edges and an embroidered label.
   const tongue = (u, z) => {
     const p = pos(u * 0.347, z, 3.5);
@@ -1003,7 +1066,9 @@ function shoe(side, mat) {
     (u, v) => {
       const z = mix(-66, 34 - 5 * pow(abs(2 * u - 1), 3), v),
         f = u * 2 - 1;
-      return [tongue(f, z), (0.58 - 0.24 * f * f) * (1 + 0.23 * cos(z * 0.84)), u * 0.48, v * 0.83];
+      const p = tongue(f, z);
+      const shade = 1 - 0.82 * exp(-distanceSq(p, bed) / 51);
+      return [p, shade * (0.77 - 0.28 * f * f) * (1 + 0.16 * cos(z * 0.84)), u * 0.48, v * 0.83];
     },
     0x424145,
   );
@@ -1064,36 +1129,21 @@ function shoe(side, mat) {
       );
       patch(13, 1, (u, v) => [radial(u, v * 3.58), 0.1, u * 0.07, v * 0.06], 0x171719);
     }
-  // Flat cotton laces cross over and under. Compression darkens each crossing.
   fabricType(LACE);
   const lace = 0xfff5e5;
-  function cross(i, j, s, lift) {
-    const a = eye(s, i),
-      b = eye(-s, j);
-    const line = gather(11, (t) => {
-      const p = a.clone().lerp(b, t);
-      const f = clamp((p.x - center(p.z)) / (width(p.z) - 3), -0.9, 0.9);
-      const arc = pow(max(0, sin(PI * t)), 0.46);
-      p.z += arc * (0.72 * sin(i * 2.19 + s) - 1.32 + 0.42 * sin(i + 6 * t));
-      p.y =
-        pos((Math.asin(f) * 2) / PI, p.z, 4.85).y +
-        arc * (3.95 + lift * pow(arc, 3) + 0.6 * sin(3.3 * t + i * 1.3));
-      return p;
+  // Only the fixed knot shades the crossed rows. The free tails move in flight.
+  const knot = V(side * 1.4, 111.2, -9.4 + 2 * rand());
+  const cinch = (p) => 0.18 + 0.82 * ease((p.distanceToSquared(knot) - 36) / 364);
+  // Shade each edge independently where one diagonal crosses the other.
+  // The roll-off reaches clear cotton about 10 mm from the upper strand.
+  for (const { points, twist, cover } of rows) {
+    cord(points, 3.24, 2.13, lace, 10, 20, V(0, 1, -0.45), twist, (v, u, p) => {
+      const shade = cover ? 0.23 + 0.77 * ease((distanceSq(p, cover) - 11) / 93) : 1;
+      const pinch = 1 - 0.36 * pow(abs(2 * v - 1), 4);
+      return shade * pinch * cinch(p) * (1 + 0.14 * sin(6 * PI * v + cos(tau * u)));
     });
-    cord(line, 3.24, 2.13, lace, 10, 20, V(0, 1, -0.45), 0.32 * s + 0.13 * sin(i * 1.7), (v, u) => {
-      const under = i !== j && lift === 0;
-      const ao = 1 - (under ? 0.85 : 0) * gauss((v - 0.49) / 0.214) - 0.33 * pow(abs(v - 0.5) * 2, 5);
-      return ao * (1.02 + 0.095 * cos(16 * PI * u) + 0.083 * sin(26 * PI * v));
-    });
-  }
-  cross(0, 0, 1, 0);
-  for (let i = 0; i < 5; i++) {
-    cross(i, i + 1, -1, 0);
-    cross(i, i + 1, 1, 3.64);
   }
 
-  // The tied bow sits a little toward the toes so its knot remains visible from above.
-  const knot = V(side * 1.4, 111.2, -9.4 + 2 * rand());
   for (const s of [-1, 1]) {
     const root = eye(s, 5);
     const rel = (x, y, z) => knot.clone().add(V(s * x, y, z));
@@ -1106,6 +1156,7 @@ function shoe(side, mat) {
       19,
       V(0, 1, -0.4),
       s * 0.58,
+      (v, u, p) => cinch(p),
     );
     const w = 34 + rand() * 9.8,
       a = s * side;
@@ -1128,7 +1179,7 @@ function shoe(side, mat) {
       37,
       V(0, 1, 0),
       s * 1.34,
-      (v, u) => 0.91 + 0.18 * sin(5 * v) + 0.08 * cos(10 * PI * u),
+      (v, u, p) => cinch(p) * (0.91 + 0.18 * sin(5 * v)),
       (v) => 0.68 * sin(v * PI),
     );
     const z = -25 - 14 * rand() + 6 * a,
@@ -1144,7 +1195,7 @@ function shoe(side, mat) {
       23,
       V(0, 1, -0.46),
       s * 0.88,
-      (v, u) => 1.07 - 0.23 * cos(v * 5) + 0.08 * cos(u * 14 * PI),
+      (v, u, p) => cinch(p) * (0.94 - 0.17 * cos(v * 5)),
       (v) => v * v,
     );
     fabricType(PLASTIC);
@@ -1164,7 +1215,7 @@ function shoe(side, mat) {
       18,
       V(0, 0, 1),
       0.6 * s,
-      (v, u) => 0.92 + 0.16 * sin(5 * v) + 0.08 * cos(12 * PI * u),
+      (v, u, p) => (0.92 + 0.18 * sin(5 * v)) * (1 - 0.78 * gauss((p.x - knot.x) / 5.6)),
     );
   }
   cord(
@@ -1182,6 +1233,7 @@ function shoe(side, mat) {
     20,
     V(1, 0, 0),
     0.36,
+    (v) => 0.31 + 0.92 * sin(v * PI),
   );
   return finish(mat);
 }

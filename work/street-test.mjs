@@ -10,10 +10,11 @@ try {
   const look = process.argv.includes('look');
   const touch = process.argv.includes('touch');
   const balance = process.argv.includes('balance');
+  const creative = process.argv.includes('creative');
   const fisheye = process.argv.includes('--fisheye');
   const fullSpeed = process.argv.includes('--full-speed');
   const wide = process.argv.includes('--wide');
-  const fullRun = !look && !touch && !balance;
+  const fullRun = !look && !touch && !balance && !creative;
   const p = await b.newPage({
     viewport: { width: 812, height: 375 },
     offline: true,
@@ -87,7 +88,7 @@ try {
           point('thumbArrow', 2, true),
         ];
       });
-      assert.equal(await p.locator('#lineTrick').textContent(), name);
+      assert.equal(await p.locator('#lineTrick').textContent(), creative ? 'Own line' : name);
       assert.equal(await p.locator('#hit').isVisible(), false);
       const solo = attempt === 'tail only';
       const still = attempt === 'hold and slide';
@@ -100,9 +101,42 @@ try {
           dy = slide.y - front.y;
         slide.x += dy;
         slide.y -= dx;
+      } else if (attempt === 'straight') {
+        // On the gap follow the deck instead of the diagonal bonus arrow.
+        const scale = Math.hypot(slide.x - front.x, slide.y - front.y) /
+          Math.hypot(front.x - tail.x, front.y - tail.y);
+        slide.x = front.x + (front.x - tail.x) * scale;
+        slide.y = front.y + (front.y - tail.y) * scale;
       }
       if (!solo) await send('touchMove', still ? tail : snap, slide);
       await send('touchEnd');
+    }
+    async function watchMiss(directRetry = false) {
+      const reason = await p.locator('#endTitle').textContent();
+      assert.equal(await p.locator('#review').textContent(), 'Watch miss');
+      await tap('#review');
+      await p.waitForFunction(() => Number(document.getElementById('tape').value) > 0);
+      assert.equal(await state(), 'replay');
+      assert.equal(await p.locator('#filmDetail').textContent(), reason);
+      assert.equal(await p.locator('#filmRate').textContent(), '0.5×');
+      assert.equal(await p.locator('#instants button').count(), 0);
+      assert.ok(await p.locator('#filmRetry').isVisible());
+      const seek = async (fromEnd) => {
+        await p.locator('#tape').evaluate((slider, n) => {
+          slider.value = Number(slider.max) - n;
+          slider.dispatchEvent(new Event('input'));
+        }, fromEnd);
+        await p.evaluate(() => new Promise(requestAnimationFrame));
+      };
+      await seek(0);
+      if (reason === 'Missed the catch') {
+        await seek(0.7);
+        await p.waitForSelector('#replayTouches i:not([hidden])', { timeout: 2000 });
+        await shot('one-thumb');
+      }
+      await tap(directRetry ? '#filmRetry' : '#doneFilm');
+      assert.equal(await state(), directRetry ? 'ride' : 'miss');
+      if (!directRetry) assert.equal(await p.locator('#endTitle').textContent(), reason);
     }
     async function catchTargets() {
       const points = await p.waitForFunction(() => {
@@ -125,7 +159,22 @@ try {
     const attempts = ['tail only', 'hold and slide', 'wrong trick', 'one bolt', 'Ollie', 'Kickflip'];
     for (const attempt of touch ? attempts : []) {
       const next = attempt === 'Kickflip';
-      if (!next) await p.locator(attempt === 'tail only' ? '#launch' : '#tryRun').tap();
+      if (!next && attempt !== 'Ollie') await tap(attempt === 'tail only' ? '#launch' : '#tryRun');
+      if (next) {
+        await launch('Kickflip');
+        const [front] = await catchTargets();
+        const points = await p.locator('#totalPoints').textContent();
+        const chain = await p.locator('#combo').textContent();
+        await send('touchStart', front);
+        await send('touchCancel');
+        await p.waitForSelector('body[data-scene="pause"] #tryRun', { timeout: 5000 });
+        assert.equal(await p.locator('#endTitle').textContent(), 'Touch interrupted');
+        assert.ok(await p.locator('#review').isHidden());
+        await tap('#tryRun');
+        await p.waitForSelector('#thumbPads');
+        assert.equal(await p.locator('#totalPoints').textContent(), points);
+        assert.equal(await p.locator('#combo').textContent(), chain);
+      }
       await launch(next ? 'Kickflip' : 'Ollie', attempt);
       const solo = attempt === 'tail only';
       const still = attempt === 'hold and slide';
@@ -144,9 +193,10 @@ try {
           assert.equal(await state(), 'ride');
         }
       }
+      if (!next && attempt !== 'Ollie') await watchMiss(attempt === 'one bolt');
       console.log('PASS Street touch', attempt);
     }
-    if (balance || fullRun) {
+    if (balance || fullRun || creative) {
       async function phone(width, height, stance) {
         await p.setViewportSize({ width, height });
         await p.reload();
@@ -362,7 +412,7 @@ try {
         await start(name);
         const directions = [];
         for (const [gate, [trick, move]] of calls.entries()) {
-          await launch(trick);
+          await launch(trick, creative && gate === 1 ? 'straight' : trick);
           let bolts = await catchTargets();
           if (wide && move) {
             const [a, b] = bolts;
@@ -434,58 +484,99 @@ try {
       // Each course needs both left and right corrections. The second one
       // puts the manual before the grind and reverses each obstacle's drift.
       await phone(812, 375, 'Regular');
-      if (balance) {
-        await start('Midnight Run');
-        for (const kind of ['drop front', 'drop back', 'outside']) {
-          if (kind !== 'drop front') await tap('#tryRun');
-          await loseBalance(kind);
-        }
-        await tap('#returnHome');
-      } else {
-        await start('First Light');
-        await waitMiss('Missed the pop');
-        await tap('#tryRun');
-        await tap('#holdRun');
-        assert.equal(await state(), 'pause');
-        await tap('#returnHome');
-      }
-      await line(
-        'First Light',
-        [['Ollie'], ['Kickflip'], ['Pop shove-it', '50-50 grind'], ['Heelflip'], ['Tre flip', 'Manual']],
-        'regular-812',
-      );
-      await phone(844, 390, 'Goofy');
-      await line(
-        'Switchyard',
-        [
-          ['Kickflip'],
-          ['Varial kickflip', 'Manual'],
-          ['360 shove-it'],
-          ['Heelflip', '50-50 grind'],
-          ['Tre flip'],
-        ],
-        'goofy-844',
-      );
-      if (fullRun) {
-        await phone(1024, 768, 'Regular');
+      if (creative) {
+        assert.equal(await p.locator('#calledLine').getAttribute('aria-pressed'), 'true');
+        await tap('#ownLine');
         await line(
-          'Midnight Run',
-          [
-            ['Varial kickflip', '50-50 grind'],
-            ['Tre flip'],
-            ['360 shove-it', 'Manual'],
-            ['Double kickflip'],
-            ['Kickflip', '50-50 grind'],
-          ],
-          'regular-1024',
+          'First Light',
+          [['Ollie'], ['Ollie'], ['Pop shove-it', '50-50 grind'], ['Heelflip'], ['Tre flip', 'Manual']],
+          'own-line',
         );
+        const record = await p.evaluate(() => localStorage.getItem('sole-street-v1-own-0'));
+        const tape = JSON.parse(record);
+        assert.equal(tape.creative, true);
+        assert.deepEqual(tape.results.map((r) => r.idx), [4, 4, 3, 1, 2]);
+        assert.ok(tape.cues.some(([, name]) => /^plant(Front|Back)$/.test(name)));
+        assert.ok(tape.cues.some(([, name]) => /^catch(Front|Back)$/.test(name)));
         await p.reload();
         await enterStreet();
+        assert.ok(await p.locator('#bestFilm').isHidden());
+        await tap('#ownLine');
         await tap('#bestFilm');
-        assert.equal(await state(), 'replay');
-        await tap('#instants button:nth-child(5)');
-        await p.waitForFunction(()=>document.querySelector('#filmMove').textContent === 'Tre flip');
-        await shot('best');
+        await tap('#instants button:nth-child(2)');
+        await p.waitForFunction(() => document.getElementById('filmMove').textContent === 'Ollie');
+        for (const kind of ['plant', 'catch']) {
+          const [time, name] = tape.cues.find(([, name]) => name.startsWith(kind));
+          const cue = name.endsWith('Front') ? 'cueFront' : 'cueBack';
+          await p.locator('#tape').evaluate((slider, t) => {
+            slider.value = t + 0.014;
+            slider.dispatchEvent(new Event('input'));
+          }, time);
+          await p.waitForFunction(id => !document.getElementById('studyCues').hasAttribute('hidden') &&
+            Number(document.getElementById(id).style.opacity) > 0, cue, {timeout: 2500});
+        }
+        await tap('#doneFilm');
+        await tap('#launch');
+        await waitMiss('Missed the pop');
+        await watchMiss();
+        assert.equal(await p.evaluate(() => localStorage.getItem('sole-street-v1-own-0')), record);
+        assert.equal(await p.evaluate(() => localStorage.getItem('sole-street-v1-0')), null);
+        console.log('PASS Street own line, alternate trick on gap, separate best preserved across miss');
+      } else {
+        if (balance) {
+          await start('Midnight Run');
+          for (const kind of ['drop front', 'drop back', 'outside']) {
+            if (kind !== 'drop front') await tap('#tryRun');
+            await loseBalance(kind);
+            await watchMiss();
+          }
+          await tap('#returnHome');
+        } else {
+          await start('First Light');
+          await waitMiss('Missed the pop');
+          await tap('#tryRun');
+          await tap('#holdRun');
+          assert.equal(await state(), 'pause');
+          await tap('#returnHome');
+        }
+        await line(
+          'First Light',
+          [['Ollie'], ['Kickflip'], ['Pop shove-it', '50-50 grind'], ['Heelflip'], ['Tre flip', 'Manual']],
+          'regular-812',
+        );
+        await phone(844, 390, 'Goofy');
+        await line(
+          'Switchyard',
+          [
+            ['Kickflip'],
+            ['Varial kickflip', 'Manual'],
+            ['360 shove-it'],
+            ['Heelflip', '50-50 grind'],
+            ['Tre flip'],
+          ],
+          'goofy-844',
+        );
+        if (fullRun) {
+          await phone(1024, 768, 'Regular');
+          await line(
+            'Midnight Run',
+            [
+              ['Varial kickflip', '50-50 grind'],
+              ['Tre flip'],
+              ['360 shove-it', 'Manual'],
+              ['Double kickflip'],
+              ['Kickflip', '50-50 grind'],
+            ],
+            'regular-1024',
+          );
+          await p.reload();
+          await enterStreet();
+          await tap('#bestFilm');
+          assert.equal(await state(), 'replay');
+          await tap('#instants button:nth-child(5)');
+          await p.waitForFunction(()=>document.querySelector('#filmMove').textContent === 'Tre flip');
+          await shot('best');
+        }
       }
     }
   } else {
@@ -495,7 +586,7 @@ try {
       await shot('ready' + n);
     }
     await tap('#runStance');
-    for (const [w, h] of [[844, 390], [640, 360], [1024, 704], [568, 320], [800, 610], [932, 430]]) {
+    for (const [w, h] of [[844, 390], [640, 360], [1024, 704], [568, 320], [480, 270], [800, 610], [932, 430]]) {
       await p.setViewportSize({ width: w, height: h });
       await wait(250);
       await shot('menu' + w);
@@ -504,7 +595,7 @@ try {
     await tap('#launch');
     await wait(810);
     await shot('approach');
-    await p.waitForSelector('body[data-scene="miss"]', { timeout: 5000 });
+    await p.waitForSelector('body[data-scene="miss"] #runEnd', { timeout: 10000 });
     await shot('fail');
     await tap('#tryRun');
     await tap('#holdRun');

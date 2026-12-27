@@ -10,6 +10,8 @@ Turning upright pauses the current session. Turn sideways again to resume. If yo
 
 **Fisheye view** is optional. Tap the sun icon and switch it on to see both feet and the next obstacle at the same time. Regular rolls left to right. Goofy rolls right to left. Your thumb targets follow the board in each stance. The game remembers this choice on the device when browser storage is available. Switch it off in the same menu for the original camera.
 
+**New to the controls?** Tap **First ollie** in Practice. Use both arrows and lift both thumbs. The lesson pauses the first ollie when the grip is ready. Touch both halves to finish the guided catch. Your next ollie runs without the pause at your selected speed. Keep the same tail snap and change the front slide to a flick for the kickflip. You can skip any time or restart the lesson in Settings.
+
 1. Touch the white ring on the tail and the lime ring by your front shoe. Either thumb can go down first. Wait for both to touch the board before you move them.
 2. Snap your back thumb out along the white arrow. This presses the tail down and tips the nose up. As you pop, slide your front thumb toward the nose for an **ollie**. Flick off the heel edge for a **kickflip** or the toe edge for a **heelflip**. Both strokes are required.
 3. Lift both thumbs at takeoff. Watch the grip return between your shoes. Two rings light up over the bolts as soon as the board is ready. On a double, wait for the second rotation.
@@ -19,7 +21,9 @@ Turning upright pauses the current session. Turn sideways again to resume. If yo
 
 **Trick speed** carries over between Practice, Challenge and Street. Open the **Settings** gear and tap a speed before you pop. Tap **Done** to resume. In Street the speed applies from the next pop. During a replay the same gear opens a separate playback speed control. Try **1×** for the quickest catch, **0.5×** to learn the timing, or **0.25×** and **0.1×** to study the rotation. The snap stays responsive. The speed changes both the wait for the grip and how long you have to catch. Street approach speed, rail balance and replay playback are independent.
 
-Tap the trick name to change your setup and the arrows. A straight slide still gives you an ollie if a kickflip was called. A wrong trick breaks your Challenge line.
+Tap the trick name to change your setup and the arrows. A straight slide still gives you an ollie if a kickflip was called. A wrong trick breaks your Challenge line. In Practice you still see the grade for the trick you landed and a change to make on your next attempt. A missed catch leaves one correction on screen until your next setup.
+
+A longer flick brings the flip around sooner. The catch still opens only when the visible deck has almost leveled out and the final rotation is coming to an end. A stronger flick on a tre can finish the roll early, but you still have to wait for the spin.
 
 | Back thumb | Front thumb | Trick |
 | --- | --- | --- |
@@ -34,15 +38,23 @@ Tap the trick name to change your setup and the arrows. A straight slide still g
 
 ### Study a trick
 
-Tap **Watch demo** to study a complete trick with an automatic catch. Use the rings in Practice to try it yourself. Drag the timeline or tap a phase to freeze it. Open **Settings** for the two Practice tools. **Paths** shows the front shoe in lime and the back shoe in white. **Trace** lets you move the rider along the path by hand. The percentage measures how closely your pointer follows the line on screen. Turn off Trace in Settings or tap **Ride** to exit a trace or demo and skate again.
+Tap **Watch demo** to study a complete trick with an automatic catch. Use the rings in Practice to try it yourself. Drag the timeline or tap a phase to freeze it. Open **Settings** for the two Practice tools. **Paths** shows the front shoe in lime and the back shoe in white. **Trace** lets you move the rider along the path by hand. For a tre or varial flip, switch between **Trace front** and **Trace back** to follow the flick or the scoop. The small dot follows the other shoe. The percentage measures how closely your pointer follows the line on screen. Turn off Trace in Settings or tap **Ride** to exit a trace or demo and skate again.
+
+While watching a demo, listen for each foot to land. The two shoe rings follow those same instants if you mute the game or scrub backward. On browsers with vibration support, **Settings → Haptics** enables a short pulse on a live landing. It starts off. Reduced motion keeps the grade visible without the animated stamp.
 
 Drag away from the board to turn your head. Tap the eye button to look ahead and use the push, brake and carve buttons. Tap it again to look down.
 
 ### Challenge and Street
 
-In **Challenge**, land five called tricks in a row. A centered catch and a faster speed earn more points. After a miss the next attempt starts a new line.
+In **Challenge**, land five called tricks in a row. A centered catch and a faster speed earn more points. Tap **View five** to see the calls before you pop. **New five** draws five different tricks. **Retry same five** keeps their order. **Daily five** gives everyone the same order for the UTC date. Tap **Copy result** to share a score and the calls yourself.
 
-In **Street**, choose one of three routes and tap **Start line**. When the two setup arrows appear, put both thumbs on the board. Complete the called gesture as the approach marker enters the band. Lift both thumbs and catch both halves as the grip returns. On rails and manual pads, **keep both thumbs down where you caught the board**. Slide them together a little in the direction of the arrow between your shoes. Bring them back toward where you first pressed when the arrow changes to **HOLD**. A small shift is enough. If a thumb slips, quickly replant it on its half. Regripping does not change your catch score. Lift when both rings disappear. Finish to unlock the replay or tap a result to study the timing of a trick.
+The result shows your previous attempt on this exact order. Your highest points can include a partial line, while **Best full line** only counts five landed tricks. **Clean tricks** counts the distinct tricks you have landed Clean or Perfect in Challenge. Records stay on your device when storage is available.
+
+In **Street**, choose one of three routes. **Called** requires each trick as shown. **Own line** accepts any of the eight tricks on every obstacle. Match the suggested trick for a 150-point bonus before multipliers. Repeating the previous trick costs 20% of that landing’s points. The two rules have separate records and replays. In Own line, lift to finish the gesture. Extend the heel-side flick well beyond a normal kickflip stroke to get a double.
+
+Tap **Start line**. When the two setup arrows appear, put both thumbs on the board. Complete the called gesture as the approach marker enters the band. Lift both thumbs and catch both halves as the grip returns. On rails and manual pads, **keep both thumbs down where you caught the board**. Slide them together a little in the direction of the arrow between your shoes. Bring them back toward where you first pressed when the arrow changes to **HOLD**. A small shift is enough. If a thumb slips, quickly replant it on its half. Regripping does not change your catch score. Lift when both rings disappear. Watch the nose rise and fall on a manual as you shift your weight. Finish to replay the line or tap a result to study the timing of a trick.
+
+After a miss, **Retry spot** restarts the obstacle immediately. **Watch miss** replays the last spot with the two touches overlaid. Drag the timeline to inspect the pop and catch, or change replay speed in Settings. Keep the same aspect ratio and lens to see the original touch positions. The clip stays in memory until you retry or leave. Replaying it does not change your score.
 
 ## Light and graphics
 
@@ -83,7 +95,8 @@ The build writes `../outputs/SOLE.html` next to the source folder. No local serv
 | File | Purpose |
 | --- | --- |
 | game.html, game.css, menus.css, icons.js | Opening mode selector, Settings dialog, feedback and controls |
-| game.js | Practice, gestures, riding, timeline, scoring and challenge state |
+| game.js, coach.js | Practice, first ollie, contextual corrections, riding, timeline, scoring and haptics |
+| challenge.js, challenge.html, challenge.css | Challenge sets, daily order, progress, results and sharing |
 | thumbs.js | Projected two-thumb gestures and board hit testing |
 | trace.js | Interactive shoe paths and pointer scoring |
 | line.js, course.js | Street routes, scoring, replay and obstacle geometry |
@@ -104,6 +117,10 @@ The build writes `../outputs/SOLE.html` next to the source folder. No local serv
 | build.mjs | Offline HTML bundler |
 
 ## Check a build
+
+Run `npm run test:logic` for deterministic input, poses, timing, all 120 Street choices, interruption recovery, challenge history and the daily rotation. Run `npm run test:mobile` and `npm run test:street` for the corresponding Chrome suites. These tests use mobile emulation. They do not measure performance on a physical phone.
+
+Use `node touch-test.mjs --lesson` for the first ollie, release, real-time retry, kickflip transfer, muted cues and haptic event checks. Use `--coaching` for specific corrections, including the right catch on the wrong trick. Use `node street-test.mjs creative` for Own line, separate bests and replays.
 
 Run `node menu-test.mjs` for the desktop QR, rotate prompt, mid-session pauses, mode changes, landscape layouts and graphics scaling.
 

@@ -1,4 +1,5 @@
 <div id="runHUD" hidden>
+ <div id="replayTouches" aria-hidden="true" hidden><i hidden></i><i hidden></i></div>
  <div id="spotPin" hidden><b id="pinLabel">01</b><i></i></div>
  <div id="runScore" hidden>
   <div><span class="micro" id="runTag"></span><b id="totalPoints"></b><span id="combo"></span></div>
@@ -16,7 +17,10 @@
     </div>
    </div>
    <div id="routes">
-    <div class="row"><span class="micro">Choose a line</span><button id="bestFilm" hidden><i data-icon="replay"></i><span>Watch best</span></button></div>
+    <div class="row"><div id="streetRules" role="group" aria-label="Trick selection">
+     <button id="calledLine" aria-pressed="true">Called</button>
+     <button id="ownLine" aria-pressed="false">Own line</button>
+    </div><button id="bestFilm" hidden><i data-icon="replay"></i><span>Watch best</span></button></div>
     <div id="courses">
      <button aria-label="First Light" style="--card:linear-gradient(#847865,#30281e)"><b>01</b><span>First Light</span><small></small></button>
      <button aria-label="Switchyard" style="--card:linear-gradient(#657789,#33373a)"><b>02</b><span>Switchyard</span><small></small></button>
@@ -36,14 +40,14 @@
   <section id="runEnd" hidden>
    <div class="hero"><div class="micro super" id="endTag"></div><h1 id="endTitle"></h1><p id="endCopy"></p>
    <div class="row"><button id="tryRun" class="launch"><i data-icon="replay"></i><span>Retry</span><kbd>Space</kbd></button>
-    <button id="review" class="minor"><i data-icon="film"></i>Replay</button>
+    <button id="review" class="minor"><i data-icon="film"></i><span>Replay</span></button>
     <button id="returnHome" class="minor">Lines</button>
    </div></div>
    <div id="splits"></div>
   </section>
   <section id="replayPanel" hidden>
    <div class="row"><div><div class="micro super" id="filmTitle"></div><h1 id="filmMove"></h1><div id="filmDetail"></div></div>
-    <div class="row"><button class="minor" id="replayPOV"><i data-icon="eye"></i><span>Feet only</span></button><button class="circle" id="doneFilm" aria-label="Close replay"><i data-icon="close"></i></button></div>
+    <div class="row"><button class="minor" id="filmRetry" hidden><i data-icon="replay"></i>Retry spot</button><button class="minor" id="replayPOV"><i data-icon="eye"></i><span>Feet only</span></button><button class="circle" id="doneFilm" aria-label="Close replay"><i data-icon="close"></i></button></div>
    </div>
    <div id="tapeControls"><button class="circle" id="freezeRun" aria-label="Play or pause replay"><i data-icon="pause"></i></button><div id="filmSeek"><input id="tape" type="range" min="0" step="0.001" aria-label="Replay time"><div id="instants"></div></div><span id="stamp"></span></div>
   </section>

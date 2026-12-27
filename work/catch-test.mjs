@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
 import { Object3D } from 'three';
-import { tricks, pose, catchReady, catchEnd, END, gripStart, liveTrickRate, placementError, catchGrade } from './motion.js';
+import {
+  tricks, pose, catchReady, catchEnd, END, gripStart, gripStartAt, demoContacts,
+  liveTrickRate, placementError, catchGrade,
+} from './motion.js';
 
 const objects = [new Object3D(), new Object3D(), new Object3D()];
 assert.equal(catchEnd, 0.89);
+assert.deepEqual(demoContacts(tricks[0]), { front: 0.855, back: 0.812 });
+assert.deepEqual(demoContacts(tricks[2]), { front: 0.793, back: 0.861 });
+assert.deepEqual(demoContacts(tricks[4]), { front: 0.701, back: 0.71 });
+assert.deepEqual(demoContacts(tricks[7]), { front: 0.851, back: 0.795 });
 // Hold timing and stance fixed while moving one or both feet on the deck.
 const rateCatch = (a, b, t = 0.805) =>
   catchGrade(placementError({ x: -0.18 - a, z: 0 }, { x: 0.18 + b, z: 0 }), t);
@@ -152,9 +159,39 @@ for (const tr of tricks) {
   }
 }
 
+for (const [idx, tr] of tricks.entries()) {
+  const start = (value) => gripStartAt(idx, value);
+  assert.equal(start(1), gripStart[idx]);
+  assert.equal(start(0), start(0.84));
+  assert.equal(start(2), start(1.16));
+  for (const goofy of [false, true]) {
+    const angle = (flick, at = 0.65) => Math.abs(pose(tr, at, ...objects, { goofy, flick }).roll);
+    assert.equal(angle(0.84, 0.51), angle(1.16, 0.51));
+    if (tr.roll) {
+      assert.ok(angle(0.84) < angle(1) && angle(1) < angle(1.16));
+      assert.ok(start(0.84) > start(1) && start(1) >= start(1.16));
+      if (!tr.spin) assert.ok(start(0.84) - start(1.16) > 0.06);
+    } else assert.equal(start(0.84), start(1.16));
+    for (const flick of [0.84, 0.92, 1, 1.08, 1.16]) {
+      const first = start(flick);
+      assert.ok(!catchReady(tr, first - 0.000002, flick) && catchReady(tr, first, flick));
+      assert.ok(angle(flick, first) >= Math.abs(tr.roll || 0) * 2 * Math.PI - 28 * Math.PI / 180);
+      let prev = 0;
+      for (let ms = 515; ms < 890; ms += 3) {
+        const t = ms / 1000;
+        const now = angle(flick, t);
+        assert.ok(now >= prev && now <= 2 * Math.PI * Math.abs(tr.roll || 0));
+        assert.equal(catchReady(tr, t, flick), t >= first);
+        prev = now;
+      }
+    }
+  }
+}
+
 // Touch pace must change both the wait and the playable interval. Measure
 // through the actual geometry test rather than assuming a bolt cue time.
-for (const [idx, tr] of tricks.entries()) {
+for (const [idx, tr] of tricks.entries()) for (const flick of [0.84, 1, 1.16]) {
+  const start = gripStartAt(idx, flick);
   for (const hz of [30, 60, 120])
     for (const margin of [0.16, 0.12]) {
       let earlier = Infinity,
@@ -164,20 +201,21 @@ for (const [idx, tr] of tricks.entries()) {
           frame = 0,
           t = 0.15;
         while (t <= catchEnd) {
-          if (catchReady(tr, t)) first ??= frame;
-          const step = liveTrickRate(idx, t, rate, margin, 1 / hz);
+          if (catchReady(tr, t, flick)) first ??= frame;
+          const step = liveTrickRate(idx, t, rate, margin, 1 / hz, flick);
           assert.ok(step > 0 && step <= 1.501);
-          if (t >= 0.51 && t + rate / hz < gripStart[idx]) assert.equal(step, rate);
+          if (t >= 0.51 && t + rate / hz < start) assert.equal(step, rate);
           t += step / hz;
           assert.ok(++frame < 6 * hz, 'Touch animation stalled');
         }
         const wait = first / hz,
           width = (frame - first) / hz;
         assert.ok(first && wait < earlier && width < longer, tr.name + ' at ' + rate + '×');
-        const target = (catchEnd - gripStart[idx]) / rate + margin;
+        const target = (catchEnd - start) / rate + margin;
         assert.ok(Math.abs(target - width) < 1 / hz + 0.006);
-        if (rate === 1) assert.ok(wait < 0.59 && width >= 0.21 && width <= 0.41);
-        if (rate === 0.5) assert.ok(wait < 0.89 && width >= 0.34 && width <= 0.64);
+        const delay = Math.max(0, start - gripStart[idx]) / rate;
+        if (rate === 1) assert.ok(wait < 0.59 + delay && width >= 0.21 - delay && width <= 0.41);
+        if (rate === 0.5) assert.ok(wait < 0.89 + delay && width >= 0.34 - delay && width <= 0.64);
         earlier = wait;
         longer = width;
       }

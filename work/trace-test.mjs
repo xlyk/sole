@@ -26,43 +26,51 @@ try {
   for (let n = 0; n < 2; n++) {
     if (n) await key('x');
     for (let j = 1; j <= 8; j++) {
-      await key(String(j));
-      await wait(95);
-      const move = async (init) => {
-        let pts = await p.evaluate(() =>
-          [...document.querySelectorAll('#paths polyline')]
-            .at(-1)
-            ?.getAttribute('points')
-            .split(' ')
-            .map((q) => q.split(',').map(Number)),
-        );
-        if (!pts) return;
-        if (init) {
-          await p.mouse.move(...pts[0]);
-          await p.mouse.down();
+      for (const foot of [3,6].includes(j) ? ['back','front'] : ['auto']) {
+        if (foot === 'front') await p.tap('#traceFoot');
+        else await key(String(j));
+        await wait(95);
+        if (foot !== 'auto') {
+          assert.ok(await p.locator('#traceFoot').isVisible());
+          assert.match(await p.locator('#traceVerb').textContent(), foot === 'front' ? /Flick/ : /Scoop/);
+          assert.ok(await p.locator('#paths g[opacity] circle').count());
         }
-        await p.evaluate((points) => {
-          for (const [clientX, clientY] of points)
-            document
-              .querySelector('#ride')
-              .dispatchEvent(new PointerEvent('pointermove', { clientX, clientY }));
-        }, pts);
-        await wait(90);
-      };
-      if (!n && [1, 2, 3, 8].includes(j)) await pic(j + 'A');
-      await move(true);
-      if (!n && [1, 2, 3].includes(j)) await pic(j + 'B');
-      await move(false);
-      await p.mouse.up();
-      await wait(80);
-      assert.equal(await p.locator('#traceVerb').textContent(), 'Trace complete');
-      console.log(
-        n,
-        j,
-        await p.locator('#traceVerb').textContent(),
-        await p.locator('#tracePrompt').textContent(),
-        await p.locator('#angleData').textContent(),
-      );
+        const move = async (init) => {
+          let pts = await p.evaluate(() =>
+            [...document.querySelectorAll('#paths polyline')]
+              .at(-1)
+              ?.getAttribute('points')
+              .split(' ')
+              .map((q) => q.split(',').map(Number)),
+          );
+          if (!pts) return;
+          if (init) {
+            await p.mouse.move(...pts[0]);
+            await p.mouse.down();
+          }
+          await p.evaluate((points) => {
+            for (const [clientX, clientY] of points)
+              document
+                .querySelector('#ride')
+                .dispatchEvent(new PointerEvent('pointermove', { clientX, clientY }));
+          }, pts);
+          await wait(90);
+        };
+        if (!n && [1, 2, 3, 8].includes(j)) await pic(j + 'A');
+        await move(true);
+        if (!n && [1, 2, 3].includes(j)) await pic(j + 'B');
+        await move(false);
+        await p.mouse.up();
+        await wait(80);
+        assert.equal(await p.locator('#traceVerb').textContent(), 'Trace complete');
+        console.log(
+          n,
+          j, foot,
+          await p.locator('#traceVerb').textContent(),
+          await p.locator('#tracePrompt').textContent(),
+          await p.locator('#angleData').textContent(),
+        );
+      }
     }
   }
   await key('3');

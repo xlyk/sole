@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const text = (f) => fs.readFileSync(f, 'utf8');
 const font = (path) => 'data:font/woff2;base64,' + fs.readFileSync('node_modules/' + path).toString('base64');
-const css = ['game.css', 'street.css', 'menus.css', 'orientation.css'].map(text).join('\n')
+const css = ['game.css', 'street.css', 'menus.css', 'challenge.css', 'orientation.css'].map(text).join('\n')
   .replace('DMFONT', font('@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2'))
   .replace('BARLOWFONT', font('@fontsource/barlow-condensed/files/barlow-condensed-latin-900-italic.woff2'));
 const js = await build({
@@ -38,6 +38,7 @@ const html = text('game.html')
   .replace('<!-- DEVICE -->', () => text('orientation.html').replace('<!-- QR -->', () => text('sole-qr.svg')))
   .replace(/(PRACTICE|STREET|CHALLENGE)_COVER/g, (_, mode) =>
     'data:image/webp;base64,' + fs.readFileSync('poster-' + mode.toLowerCase() + '.webp').toString('base64'))
+  .replace('<!-- FIVE -->', () => text('challenge.html'))
   .replace('<!-- LINE -->', () => text('street.html'))
   .replace('/* STYLE */', () => css)
   .replace('/* GAME */', () => js.outputFiles[0].text)

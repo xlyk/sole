@@ -1,4 +1,4 @@
-import { tricks, clamp, mix } from './motion.js';
+import { tricks, clamp, mix, demoContacts } from './motion.js';
 import { sound } from './audio.js';
 const $ = (id) => document.getElementById(id);
 const write = (id, t) => {
@@ -61,7 +61,7 @@ export function tracer(s, view, onTime) {
   }
   let lastStep = -1, lastHand, lastStage;
   function screen() {
-    const key = [s.idx, s.goofy, innerWidth, innerHeight].join(':');
+    const key = [s.idx, s.goofy, s.traceFoot, s.fisheye, innerWidth, innerHeight].join(':');
     if (token !== key) {
       reset();
       token = key;
@@ -75,12 +75,15 @@ export function tracer(s, view, onTime) {
     lastHand = hand;
     lastStage = stage;
     const tr = tricks[s.idx],
-      foot = tr.spin ? (s.goofy ? 'Left' : 'Right') : s.goofy ? 'Right' : 'Left';
+      rear = !!tr.spin && (!tr.roll || s.traceFoot !== 'front'),
+      foot = rear ? (s.goofy ? 'Left' : 'Right') : s.goofy ? 'Right' : 'Left';
     const score = covered ? Math.round(100 * clamp(1 - (precision + pointsLost) / covered)) : 0;
 
     const p = path[now],
       end = path[stage ? path.length - 1 : far];
-    const verb = stage === 0 ? tr.move : 'Return';
+    const verb = stage ? 'Return' : !rear && tr.spin ? 'Flick' : tr.move;
+    $('traceFoot').hidden = !(tr.roll && tr.spin);
+    write('traceFoot', rear ? 'Trace front' : 'Trace back');
     const msg = stage === 2 ? 'Trace complete' : verb + '  ·  ' + foot + ' foot';
     write('traceVerb', msg);
     write(
@@ -107,9 +110,11 @@ export function tracer(s, view, onTime) {
     const lead = now;
     const stroke = (d, c, w, extra = '') =>
       '<polyline points="' + points(d) + '" stroke="' + c + '" stroke-width="' + w + '" ' + extra + '/>';
-    const lime = tr.spin ? '#ffffff' : '#deff44';
+    const lime = rear ? '#ffffff' : '#deff44';
     const col = stage ? '#78e8ff' : lime;
     let out = '<g fill="none" stroke-linecap="round" stroke-linejoin="round">';
+    if (tr.roll && tr.spin) out += '<g opacity=".6">' +
+      dot(p.other, 7, '#13171ccc', rear ? '#deff44' : '#fff') + '</g>';
     const history = path.slice(0, lead + 1);
     if (history.length > 1)
       out += stroke(history, '#11171495', 5) + stroke(history, lime, 2, 'opacity=".79"');
@@ -188,6 +193,7 @@ export function tracer(s, view, onTime) {
     onTime(path[idx].t);
     if (before < 0.411 && s.t >= 0.411) sound('snap');
     if (before < 0.478 && s.t >= 0.478 && tricks[s.idx].roll) sound('flick');
+    cueContacts(before, s.t);
     if (idx === limit) {
       if (stage === 0) {
         stage = 1;
@@ -196,7 +202,7 @@ export function tracer(s, view, onTime) {
         stage = 2;
         landing = true;
         moving = false;
-        sound('catch');
+
       }
     }
   }
@@ -208,9 +214,15 @@ export function tracer(s, view, onTime) {
       advance({ x: mix(hand.x, end.x, k / N), y: mix(hand.y, end.y, k / N) });
     hand = end;
   }
+  function cueContacts(before, after) {
+    const times = demoContacts(tricks[s.idx]);
+    if (before < times.front && after >= times.front) sound('catchFront');
+    if (before < times.back && after >= times.back) sound('catchBack');
+  }
   function tick(dt) {
     if (landing) {
       if (s.t < 0.96 && s.t + dt * 0.54 >= 0.96) sound('land');
+      cueContacts(s.t, s.t + dt * 0.54);
       onTime(Math.min(1.24, s.t + dt * 0.54));
       if (s.t >= 1.24) {
         sound('perfect');

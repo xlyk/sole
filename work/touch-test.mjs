@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 
 const fisheye = process.argv.includes('--fisheye');
+const lesson = process.argv.includes('--lesson');
 const quick = process.argv.includes('--quick');
 const onlyLine = process.argv.some((a) => ['line', '--line'].includes(a));
 const browser = await chromium.launch({
@@ -395,7 +396,11 @@ async function check(width, height, nativeStance) {
     if (lineIndex) await capture(name + '-pads');
     await launch(p, first, name, shots, kind === 'held');
     await catchBoard(kind, first === 'tail' ? 'front' : 'back', shots);
-    const expected = kind === 'landed' ? /Perfect|Clean/i : kind === 'early' ? /Too early/i : /Too late/i;
+    const expected = {
+      landed: /Perfect|Clean/i, early: /Too early/, late: /Too late/, held: /Lift both/,
+      'same-side': /Same half/, partial: /One thumb/, drift: /Slipped off/,
+      nonoverlap: /Separate taps/, 'cancel-catch': /Interrupted/, offboard: /Off board/,
+    }[kind];
     await progress(960);
     const final = await state();
     assert.match(final.phase, expected);
@@ -408,6 +413,16 @@ async function check(width, height, nativeStance) {
       const goal = lineIndex === 5 ? 'Line complete' : lineIndex + ' of 5 landed';
       await waitUntil((goal) => document.querySelector('#goal').textContent === goal, goal, 1200);
     }
+    if (kind === 'cancel-catch') {
+      await padsFor(stance, name);
+      assert.match((await state()).phase, /Interrupted/);
+      assert.equal(await page.locator('#fivePanel').isVisible(), false);
+    } else if (mode === 'challenge' && kind !== 'landed') {
+      const cue = await text('#tip');
+      await page.locator('#fivePanel').waitFor({timeout: 3000});
+      assert.equal(await text('#fiveHint'), cue);
+      await tap('#fiveRetry');
+    }
     console.log('PASS', size, label, final.phase, lineIndex ? 'line ' + lineIndex : '');
   }
   // Sample in projected truck coordinates, including lateral and
@@ -419,7 +434,7 @@ async function check(width, height, nativeStance) {
       ['inside', 0.43, 0, /Solid|Sketchy/],
       ['pockets', 1.85, 0, /Sketchy/],
       ['rail', 1, 0.455, /Solid|Sketchy/],
-      ['off-side', 1, 0.93, /Too late/],
+      ['off-side', 1, 0.93, /Off board/],
     ]) {
       label = nativeStance + '-' + kind;
       const pads = await setup(nativeStance, 'challenge', 'Kickflip');
@@ -446,6 +461,64 @@ async function check(width, height, nativeStance) {
       await progress(1240);
     }
     assert.ok(center > tips && tips > 0);
+  }
+  async function lessonChecks() {
+    label = 'first-ollie';
+    if (nativeStance === 'Goofy') await tap('#stance');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.evaluate(() => {
+      window.buzzes = [];
+      navigator.vibrate = ms => { window.buzzes.push(ms); return true; };
+    });
+    await tap('#lesson');
+    await tap('#lesson');
+    assert.equal(await page.locator('#lesson').isVisible(), false);
+    await tap('#settings');
+    await tap('#audioSetting');
+    await tap('#haptics');
+    await tap('#learnOllie');
+    await capture('lesson');
+    let pads = await padsFor(nativeStance, 'Ollie');
+    await launch(pads, 'tail', 'Ollie', false, true);
+    await targets();
+    assert.match((await state()).phase, /Lift both/);
+    await up();
+    const held = (await state()).ms;
+    await page.waitForTimeout(1100);
+    assert.equal((await state()).ms, held);
+    assert.match((await state()).phase, /Catch/);
+    await capture('lesson-pause');
+    await catchBoard('landed', 'front', false);
+    await progress(966);
+    assert.equal((await state()).phase, 'Guided');
+    assert.equal(await page.locator('#impact').isVisible(), true);
+    assert.equal(await page.locator('#impact').evaluate(el => getComputedStyle(el).animationName), 'none');
+    assert.deepEqual(await page.evaluate(() => window.buzzes), []);
+    pads = await padsFor(nativeStance, 'Ollie');
+    assert.match((await state()).phase, /Your ollie/);
+    assert.equal(await page.locator('#impact').isVisible(), false);
+    await launch(pads, 'front', 'Ollie', false, false);
+    await catchBoard('partial', 'front', false);
+    pads = await padsFor(nativeStance, 'Ollie');
+    assert.match((await state()).phase, /One thumb/);
+    assert.match(await text('#tip'), /tail half/);
+    await launch(pads, 'front', 'Ollie', false, false);
+    await catchBoard('landed', 'back', false);
+    pads = await padsFor(nativeStance, 'Kickflip');
+    assert.match((await state()).phase, /Kickflip/);
+    assert.deepEqual(await page.evaluate(() => window.buzzes), [16]);
+    await launch(pads, 'front', 'Kickflip', false, false);
+    await catchBoard('landed', 'back', false);
+    await padsFor(nativeStance, 'Kickflip');
+    assert.deepEqual(await page.evaluate(() => window.buzzes), [16,16]);
+    assert.equal(await page.locator('body.lesson').count(), 0);
+    await tap('#play');
+    await waitUntil(() => document.querySelector('#cueBack').style.opacity > 0);
+    await waitUntil(() => document.querySelector('#cueFront').style.opacity > 0);
+    await progress(1000);
+    assert.deepEqual(await page.evaluate(() => window.buzzes), [16,16]);
+    await tap('#rideAgain');
+    console.log('PASS', size, label, held, 'ms freeze, unassisted retry, transfer, muted demo and haptics');
   }
   async function watch() {
     label = 'watch-exit';
@@ -492,6 +565,39 @@ async function check(width, height, nativeStance) {
         log.plants.push(grip.dataset.planted);
       }).observe(grip, { attributes: true, attributeOldValue: true, attributeFilter: ['data-planted'] });
     });
+    if (process.argv.includes('--coaching')) {
+      const first = nativeStance === 'Regular' ? 'tail' : 'front';
+      for (const kind of ['partial','held','same-side','nonoverlap','late','early','landed']) {
+        await attempt(nativeStance, 'practice', 'Kickflip', first, kind);
+        const message = await text('#tip');
+        await padsFor(nativeStance, 'Kickflip');
+        if (kind !== 'landed') assert.equal(await text('#tip'), message);
+        else assert.match((await state()).phase, /Two thumbs/);
+      }
+      // Deliberately slide to the nose in a kickflip drill. Grade and
+      // correction must both survive the automatic return to setup.
+      const pads = await padsFor(nativeStance, 'Kickflip');
+      const {front, tail} = pads;
+      pads.flick = point(2, front.x + (front.x-tail.x)*0.45, front.y + (front.y-tail.y)*0.45);
+      await launch(pads, first, 'Ollie', false, false);
+      await catchBoard('landed', 'front', false);
+      await progress(1000);
+      await padsFor(nativeStance, 'Kickflip');
+      assert.match((await state()).phase, /Ollie · (Perfect|Clean)/);
+      assert.match(await text('#tip'), /front thumb off the heel edge/);
+      await capture('straight');
+      await down(pads.front);
+      assert.doesNotMatch(await text('#phase'), /Ollie/);
+      await up();
+      console.log('PASS', size, 'Wrong trick, preserved grade and correction until next touch');
+      assert.deepEqual(errors, []);
+      return;
+    }
+    if (lesson) {
+      await lessonChecks();
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (process.argv.includes('--placement')) {
       await placementChecks();
       assert.deepEqual(errors, []);
@@ -538,10 +644,28 @@ async function check(width, height, nativeStance) {
     }
     if (!quick || onlyLine) {
       await attempt(nativeStance, 'practice', 'Tre flip', 'front');
-      const line = ['Pop shove-it', 'Ollie', 'Varial kickflip', '360 shove-it', 'Double kickflip'];
-      for (const [i, name] of line.entries()) {
+      const order = [];
+      for (let i = 0; i < 5; i++) {
+        if (i) await waitUntil(() => +document.querySelector('#seek').value === 0);
+        const name = i ? await text('#name') : 'Pop shove-it';
+        order.push(name);
         await attempt(nativeStance, 'challenge', name, i % 2 ? 'front' : 'tail', 'landed', i + 1);
       }
+      assert.equal(new Set(order).size, 5);
+      await page.locator('#fivePanel').waitFor({timeout: 3000});
+      await capture('five');
+      assert.deepEqual(await page.locator('#fiveCalls .made b').allTextContents(), order);
+      await tap('#fiveRetry');
+      assert.equal(await text('#name'), order[0]);
+      await tap('#setOpener');
+      assert.deepEqual(await page.locator('#fiveCalls b').allTextContents(), order);
+      await tap('#fiveNew');
+      assert.notEqual(await text('#name'), order[0]);
+      await tap('#setOpener');
+      await tap('#fiveDaily');
+      await tap('#setOpener');
+      assert.equal(await page.locator('#fiveDaily').isVisible(), false);
+      await tap('#fiveResume');
     }
     assert.deepEqual(errors, []);
   } catch (err) {

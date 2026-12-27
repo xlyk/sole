@@ -152,7 +152,7 @@ export function frameAt(tape, time) {
   }
   const l = frames[a],
     r = frames[b],
-    u = clamp((time - l[0]) / (r[0] - l[0] || 1)),
+    u = time >= r[0] ? 1 : clamp((time - l[0]) / (r[0] - l[0] || 1)),
     f = {};
   sampleFields.forEach((k, i) => {
     f[k] =
@@ -171,17 +171,19 @@ export function frameAt(tape, time) {
     from.length >= i + 2 ? { front: mix(from[i], to[i], u), back: mix(from[i + 1], to[i + 1], u) } : null;
   // Both landing points are fixed for this trick. Give the first shoe its
   // destination before the second arrives, using the recorded plant weights.
-  const result = tape.results?.[f.gate];
+  const result = tape.miss ?? tape.results?.[f.gate];
+  f.flick = result && f.clock >= result.time ? result.flick ?? 1 : 1;
   f.placement = result?.placement && f.clock >= result.time ? result.placement : null;
   return f;
 }
 export class Line {
-  constructor(id, goofy = false, cue = () => {}, touch = false, trickRate = 0.5) {
+  constructor(id, goofy = false, cue = () => {}, touch = false, trickRate = 0.5, creative = false) {
     this.run = runs[id];
     this.goofy = goofy;
     this.cue = cue;
     this.touch = touch;
     this.trickRate = trickRate;
+    this.creative = creative;
     Object.assign(this, {
       clock: 0,
       d: 0,
@@ -205,7 +207,7 @@ export class Line {
       state: 'ride',
       stamp: -99,
     });
-    this.tape = { id, goofy, frames: [], results: [], cues: [] };
+    this.tape = { id, goofy, creative, frames: [], results: [], cues: [] };
     this.begin();
   }
   get obstacle() {
@@ -226,6 +228,8 @@ export class Line {
     this.phase = this.obstacle ? 'pop' : 'out';
     if (!this.gate) this.speedPhase = this.phase;
     this.t = 0;
+    this.flick = 1;
+    this.popTime = null;
     this.caughtAt = null;
     this.plants = null;
     this.placement = null;
@@ -263,7 +267,7 @@ export class Line {
     // The tail pull can pivot on the rear wheels, short of takeoff at 0.411 s.
     if (this.phase === 'pop' && this.state === 'ride') this.t = 0.226 * clamp(amount, 0, 1.6);
   }
-  retry() {
+  retry(interrupted = false) {
     const { clock, d, n, c, reverse } = this.mark;
     Object.assign(this, {
       state: 'ride',
@@ -271,11 +275,13 @@ export class Line {
       speedPhase: 'pop',
       blendAt: -1,
       stamp: -99,
-      chain: 0,
+      chain: interrupted ? this.chain : 0,
       clock,
       d,
       reverse,
       t: 0,
+      flick: 1,
+      popTime: null,
       scale: 1,
       height: 0,
       tilt: 0,
@@ -327,6 +333,28 @@ export class Line {
     this.save(true);
     this.signal('bail');
   }
+  // A failed attempt never enters the score table. Keep its original clock
+  // for the lighting, camera and sound, even after a checkpoint rewind.
+  missedSpot(placement) {
+    if (this.state !== 'miss') return null;
+    return {
+      id: this.run.i,
+      goofy: this.goofy,
+      creative: this.creative,
+      frames: this.tape.frames.slice(this.mark.n),
+      cues: this.tape.cues.slice(this.mark.c),
+      results: [],
+      miss: {
+        at: this.clock,
+        reason: this.reason,
+        time: this.popTime ?? Infinity,
+        caughtAt: this.caughtAt,
+        miss: this.miss,
+        flick: this.flick,
+        placement: this.placement ?? (this.phase === 'catch' ? placement : null),
+      },
+    };
+  }
   land(peak) {
     // Compression follows contact. Store the resulting camera motion in
     // the normal frame samples so clips reproduce it at every playback rate.
@@ -335,12 +363,12 @@ export class Line {
     this.impactPeak = peak;
     this.signal('land');
   }
-  press(input) {
+  press(input, flick = 1) {
     if (this.state === 'miss') return this.retry();
     if (this.state !== 'ride') return;
     if (this.phase === 'pop') {
       const gesture = input;
-      if (this.touch && !Number.isInteger(gesture)) return;
+      if ((this.touch || gesture !== undefined) && (!Number.isInteger(gesture) || !tricks[gesture])) return;
       const { amt, active, dt } = this.meter();
       if (!active)
         return this.fail(
@@ -349,7 +377,8 @@ export class Line {
             ? 'Wait for the pop marker to reach the band.'
             : 'Pop a little sooner, as the marker reaches the band.',
         );
-      if (gesture !== undefined && gesture !== this.obstacle.call)
+      if (gesture !== undefined) this.idx = gesture;
+      if (!this.creative && gesture !== undefined && gesture !== this.obstacle.call)
         return this.fail(
           'Wrong trick',
           'You popped ' +
@@ -358,7 +387,7 @@ export class Line {
             tricks[this.obstacle.call].name +
             '.',
         );
-      if (gesture !== undefined) this.idx = gesture;
+      this.flick = flick;
       this.popError = amt;
       this.phase = 'catch';
       this.caughtAt = Infinity;
@@ -372,7 +401,7 @@ export class Line {
       this.distError = this.startD - this.obstacle.takeoff;
       this.save(true);
     } else if (this.phase === 'catch') {
-      if (!catchReady(tricks[this.idx], this.t)) {
+      if (!catchReady(tricks[this.idx], this.t, this.flick)) {
         this.miss = this.t > catchEnd ? 'late' : true;
         if (this.miss === true) this.caughtAt = this.t;
         return this.fail(
@@ -399,7 +428,7 @@ export class Line {
         this.drift = right ? 1 : -1;
         this.entryTilt = this.drift * (0.2 + Math.abs(this.catchError) * 0.16);
       }
-      this.signal('catch');
+      this.signal(input?.last === 'front' ? 'catchFront' : input?.last === 'back' ? 'catchBack' : 'catch');
       this.error = Math.max(Math.abs(this.catchError), Math.abs(this.popError));
       this.save(true);
     }
@@ -429,6 +458,7 @@ export class Line {
       rating,
       pts,
       idx: this.idx,
+      flick: this.flick,
       pop: Math.round(this.popError * this.run.pop * this.speed * 100),
       caughtAt: this.caughtAt,
       catch: Math.round((this.caughtAt - 0.805) * 1000),
@@ -458,7 +488,7 @@ export class Line {
       if (this.touch) {
         scale =
           this.phase === 'catch'
-            ? liveTrickRate(this.idx, this.t, this.trickRate, run.catchMargin)
+            ? liveTrickRate(this.idx, this.t, this.trickRate, run.catchMargin, dt, this.flick)
             : this.trickRate;
       } else {
         const focus = smooth(this.t, 0.14, 0.46) * (1 - smooth(this.t, 0.863, 0.991));
@@ -581,7 +611,9 @@ export class Line {
                 ' to bring the marker back toward center. Use short taps.',
         );
       this.look = 0.075 * smooth(elapsed, 0, 0.48);
-      this.manual = Number(o.kind === 'box') * smooth(elapsed, 0, 0.35);
+      // Let the nose rise and dip around the rear axle. The existing view
+      // pivot holds the back wheels on the pad over this whole range.
+      this.manual = o.kind === 'box' ? smooth(elapsed, 0, 0.35) * (1 + 0.28 * this.tilt) : 0;
       if (this.d >= o.end + 0.19) {
         this.phase = 'release';
         this.off = this.d;
@@ -613,7 +645,7 @@ export class Line {
     if (
       !this.prompted &&
       ((this.phase === 'pop' && this.meter().active) ||
-        (this.phase === 'catch' && catchReady(tricks[this.idx], this.t)))
+        (this.phase === 'catch' && catchReady(tricks[this.idx], this.t, this.flick)))
     ) {
       this.prompted = true;
       this.signal('tick');

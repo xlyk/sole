@@ -369,7 +369,7 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #impact, #award { animation-duration: .001s; }
+  #impact, #award { animation: none; }
   #modeChoices *, button, .slider, .slider::after { transition: none !important; }
 }
 
@@ -420,3 +420,47 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
 }
 
 .selecting #hud { display:none; }
+
+/* Keep the lesson reachable with either stance and clear of the deck. */
+#lesson {
+  width: auto;
+  white-space: nowrap;
+  position: absolute;
+  top: clamp(62px, 12vh, 112px);
+  left: max(var(--pad), env(safe-area-inset-left));
+  font-size: 12px;
+  color: var(--lime);
+  height: 38px;
+  padding: 0 14px;
+  gap: 8px;
+}
+#learnOllie {
+  font-size: 12px;
+  color: var(--lime);
+  padding: 8px 10px;
+  background: #dfff4510;
+  border-radius: 10px;
+}
+#studySettings .sectionTitle { align-items: center; margin-bottom: 3px; }
+#studySettings h2 { margin: 0; }
+#soundSettings { display: flex; gap: 15px; }
+#soundSettings .option { flex: 1; gap: 7px; }
+#traceFoot {
+  color: var(--lime); height: 36px; font-size: 12px;
+  white-space: nowrap; width: auto; padding: 0 12px;
+}
+#studyCues {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; fill: none; stroke-width: 3px;
+  filter: drop-shadow(0 1px 3px #060708);
+}
+@media (max-height: 380px) {
+  #settingsPanel #studySettings .option { min-height: 52px; }
+  #settingsPanel #soundSettings { gap: 8px; }
+  #audioSetting > i:first-child { display:none; }
+  #traceFoot { height: 30px; padding: 0 9px; }
+}
+@media (max-width: 545px) and (max-height: 360px) {
+  .touch:is(.lesson,.feedback):not(.study):not(.live):not(.challenge) #coach { display: block; }
+  .touch:is(.lesson,.feedback):not(.study):not(.live) .transport { display:none; }
+}
