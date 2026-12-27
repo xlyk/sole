@@ -2,7 +2,7 @@
 
 A first-person skateboarding game for two thumbs. Snap the tail, flick the deck, then watch for the grip tape to come back around. Catch it with one thumb on each half of the board.
 
-**[Download SOLE.html](https://github.com/xlyk/sole/raw/refs/heads/main/outputs/SOLE.html)** and open the file in a browser with WebGL 2. The game includes its textures, fonts and audio and works offline.
+**[Play SOLE](https://xlyk.github.io/sole/)** in a browser with WebGL 2. To play offline, [download SOLE.html](https://github.com/xlyk/sole/raw/refs/heads/main/outputs/SOLE.html) and open the file. It includes all textures, fonts and audio.
 
 ![Mode selection, a kickflip in Practice and the speed controls](outputs/SOLE-modes.jpg)
 
@@ -27,3 +27,7 @@ node line-test.mjs
 The build writes `outputs/SOLE.html` at the repository root. With Chrome installed, run `npm test` and `node touch-test.mjs --quick` from `work/` to exercise the game offline.
 
 See the [controls, trick guide and test instructions](work/README.md) and [asset credits](work/Credits.txt). The packed skies are included. The optional `work/pack-sky.mjs` converter needs local `sunset.hdr`, `day.hdr` and `dusk.hdr` files in `work/`, plus FFmpeg and cwebp.
+
+## Publish to GitHub Pages
+
+GitHub Pages builds and deploys the repository root on each push to `main`. The root `index.html` opens the committed `outputs/SOLE.html`. When you change the game, run `npm run build` in `work/` and commit the updated HTML alongside the source. You can follow the [Pages deployment in Actions](https://github.com/xlyk/sole/actions).
