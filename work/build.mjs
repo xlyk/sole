@@ -1,0 +1,47 @@
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+process.chdir(fileURLToPath(new URL('.', import.meta.url)));
+const text = (f) => fs.readFileSync(f, 'utf8');
+const font = (path) => 'data:font/woff2;base64,' + fs.readFileSync('node_modules/' + path).toString('base64');
+const css = (text('game.css') + '\n' + text('street.css') + '\n' + text('menus.css'))
+  .replace('DMFONT', font('@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2'))
+  .replace('BARLOWFONT', font('@fontsource/barlow-condensed/files/barlow-condensed-latin-900-italic.woff2'));
+const js = await build({
+  absWorkingDir: process.cwd(),
+  entryPoints: ['game.js'],
+  minify: true,
+  bundle: true,
+  legalComments: 'none',
+  write: false,
+  target: ['es2022', 'safari16'],
+  loader: { '.jpg': 'dataurl', '.webp': 'dataurl', '.hdr': 'binary' },
+});
+const licenses = ['three', '@fontsource-variable/dm-sans', '@fontsource/barlow-condensed']
+  .map((n) => n + '\n' + text('node_modules/' + n + '/LICENSE'))
+  .join('\n\n');
+const assets = [
+  'qwantani_late_afternoon_puresky',
+  'industrial_sunset_02_puresky',
+  'kloofendal_38d_partly_cloudy_puresky',
+  'qwantani_dusk_2_puresky',
+  'tree_small_02',
+  'jacaranda_tree',
+  'concrete_floor_worn_001',
+  'concrete_floor_03',
+  'brick_wall_001',
+  'concrete_slab_wall',
+  'metal_plate_02',
+].map((n) => 'https://polyhaven.com/a/' + n);
+const credits = 'Textures and lighting from Poly Haven, CC0 1.0\n' + assets.join('\n') + '\n\n' + licenses;
+const html = text('game.html')
+  .replace(/(PRACTICE|STREET|CHALLENGE)_COVER/g, (_, mode) =>
+    'data:image/webp;base64,' + fs.readFileSync('poster-' + mode.toLowerCase() + '.webp').toString('base64'))
+  .replace('<!-- LINE -->', () => text('street.html'))
+  .replace('/* STYLE */', () => css)
+  .replace('/* GAME */', () => js.outputFiles[0].text)
+  .replace('<!-- LICENSES -->', () => '<\x21--\n' + credits.replaceAll('--', '—') + '\n-->');
+fs.mkdirSync('../outputs', { recursive: true });
+fs.writeFileSync('../outputs/SOLE.html', html);
+fs.writeFileSync('Credits.txt', credits);
+console.log('SOLE standalone', Math.round(html.length / 1024) + ' KiB');

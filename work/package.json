@@ -1,0 +1,17 @@
+{
+  "name": "sole-pier-07",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node verify.mjs",
+    "check:contacts": "node clearance.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^6.0.0",
+    "@fontsource/barlow-condensed": "^6.0.1",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "three": "^0.180.0"
+  }
+}

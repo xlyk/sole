@@ -1,0 +1,155 @@
+# SOLE • Pier 07
+
+A first-person WebGL skate game for studying eight flatground tricks. Open **SOLE.html** in Chrome with hardware acceleration enabled. The built game includes every model, texture, font, and sound. You can use it offline.
+
+## Ride with two thumbs
+
+Open **SOLE.html** in a WebGL 2 browser on a multitouch phone. Rotate the phone for a wider view or play in portrait. Choose **Practice**, **Street** or **Challenge** on the opening screen. Tap the mode name in the upper left to pause and return to the selector. The current mode is marked **Resume**. Choosing another mode ends that attempt. Touchscreens start at half speed. Tap the stance to switch from regular to goofy. The controls mirror with the board.
+
+**Fisheye view** is optional. Tap the sun icon and switch it on to see both feet and the next obstacle at the same time. Regular rolls left to right. Goofy rolls right to left. Your thumb targets follow the board in each stance. The game remembers this choice on the device when browser storage is available. Switch it off in the same menu for the original camera.
+
+1. Touch the white ring on the tail and the lime ring by your front shoe. Either thumb can go down first. Wait for both to touch the board before you move them.
+2. Snap your back thumb out along the white arrow. This presses the tail down and tips the nose up. As you pop, slide your front thumb toward the nose for an **ollie**. Flick off the heel edge for a **kickflip** or the toe edge for a **heelflip**. Both strokes are required.
+3. Lift both thumbs at takeoff. Watch the grip return between your shoes. Two rings light up over the bolts as soon as the board is ready. On a double, wait for the second rotation.
+4. Press anywhere on the grip with one thumb on the nose half and the other on the tail half. Either can land first. Keep both down together briefly. Your check marks and shoes follow your placement. An early catch, a single foot or two thumbs on the same half cannot land the trick.
+
+**Catch quality** depends on the timing and how close both feet are to their trucks. The circles show the best spots. Landing over both bolt sets at the right instant scores **Perfect**. As your feet move toward the middle, tips or side edges, your grade falls through **Clean**, **Solid** and **Sketchy**. The less centered foot costs more. A Sketchy catch still counts and keeps the line going, with fewer points.
+
+**Trick speed** carries over between Practice, Challenge and Street. Open the **Settings** gear and tap a speed before you pop. Tap **Done** to resume. In Street the speed applies from the next pop. During a replay the same gear opens a separate playback speed control. Try **1×** for the quickest catch, **0.5×** to learn the timing, or **0.25×** and **0.1×** to study the rotation. The snap stays responsive. The speed changes both the wait for the grip and how long you have to catch. Street approach speed, rail balance and replay playback are independent.
+
+Tap the trick name to change your setup and the arrows. A straight slide still gives you an ollie if a kickflip was called. A wrong trick breaks your Challenge line.
+
+| Back thumb | Front thumb | Trick |
+| --- | --- | --- |
+| Snap back | Slide toward the nose | Ollie |
+| Snap back | Flick off the heel edge | Kickflip |
+| Snap back | Flick off the toe edge | Heelflip |
+| Short scoop toward your heels | Slide toward the nose | Pop shove-it |
+| Short scoop toward your heels | Flick off the heel edge | Varial kickflip |
+| Wide sweep toward your heels | Slide toward the nose | 360 shove-it |
+| Wide sweep toward your heels | Flick off the heel edge | Tre flip |
+| Snap back | Select Double kickflip and flick the full arrow off the heel edge | Double kickflip |
+
+### Study a trick
+
+Tap **Watch demo** to study a complete trick with an automatic catch. Use the rings in Practice to try it yourself. Drag the timeline or tap a phase to freeze it. Open **Settings** for the two Practice tools. **Paths** shows the front shoe in lime and the back shoe in white. **Trace** lets you move the rider along the path by hand. The percentage measures how closely your pointer follows the line on screen. Turn off Trace in Settings or tap **Ride** to exit a trace or demo and skate again.
+
+Drag away from the board to turn your head. Tap the eye button to look ahead and use the push, brake and carve buttons. Tap it again to look down.
+
+### Challenge and Street
+
+In **Challenge**, land five called tricks in a row. A centered catch and a faster speed earn more points. After a miss the next attempt starts a new line.
+
+In **Street**, choose one of three routes and tap **Start line**. When the two setup arrows appear, put both thumbs on the board. Complete the called gesture as the approach marker enters the band. Lift both thumbs and catch both halves as the grip returns. On rails and manual pads, **keep both thumbs down where you caught the board**. Slide them together a little in the direction of the arrow between your shoes. Bring them back toward where you first pressed when the arrow changes to **HOLD**. A small shift is enough. If a thumb slips, quickly replant it on its half. Regripping does not change your catch score. Lift when both rings disappear. Finish to unlock the replay or tap a result to study the timing of a trick.
+
+## Desktop controls
+
+| Action | Input |
+| --- | --- |
+| Kickflip, heelflip, tre flip, pop shove-it, ollie | 1 through 5 |
+| Varial kickflip, 360 shove-it, double kickflip | 6 through 8 |
+| Previous or next trick | Q or E |
+| Watch, pause or resume a demo in Practice | Space |
+| Pop and catch in desktop Challenge or Street | Space twice, timed to the board |
+| Replay or loop in Practice | R or L |
+| Step by 1/120 second in Practice | Left or right arrow |
+| Freeze a pose | Click a phase or drag the timeline |
+| Turn on foot paths | G |
+| Trace a shoe path in Practice | J |
+| Change playback speed | T |
+| Change stance | X |
+| Turn your head | Drag the view |
+| Look ahead or down | V or up and down arrows |
+| Zoom at the board | Scroll |
+| Push, carve, brake | W, A and D, S |
+| Switch between Practice and Challenge | C |
+| Return to the start of the pier | Home |
+| Reset the trick | Escape |
+| Toggle sound, full screen, HUD | M, F, H |
+| Cycle through light and weather | B |
+| Select quality, deck art or lighting | Sun icon in the upper right |
+| Download the current pose as a PNG without controls | P |
+| Show controls | ? |
+
+Touch controls are available for the trick, stance, paths and camera. The ride buttons appear when you look ahead on a touch screen. The keyboard gives access to individual frames.
+
+## Light and graphics
+
+Tap **Flip** or **Catch** on the timeline and press **B** to study the same pose in different light. **After rain** gives the shoes warm edge light and the concrete moving reflections. **Daylight** makes the grip, truck hardware and foot placement easier to inspect. **Blue hour** brings up the pier lights. Warm and cool highlights on the maple, grip and shoes follow the board and rider as they turn. The reflected light uses a two-source approximation. **Night rain** adds windblown rain, puddle ripples and wheel spray. Scroll to move closer. The focus follows the board and both shoes.
+
+Choose **Original**, **Breakwater**, **Wild Lot** or **Free Flight** in the sun menu. Pause a kickflip at **Flip** to see the deck print. In Blue hour and Night rain, ride toward the lamp posts on either side of the pier and look down. The board, wheels and rider cast moving shadows from both bulbs onto the concrete. The shadows soften as the board rises. Other lamps still light the same patch of ground. This local shadow pass uses simplified silhouettes and covers the flat pier surface. Puddles reflect the scene using a mirrored camera. Distant harbor reflections are approximate.
+
+Use the sun icon for **Auto**, **Ultra** or **Fast**. Auto keeps full effects, reducing resolution between tricks if the frame rate drops for a sustained period. It gradually restores detail when performance stabilizes. The mode selector, Settings and controls dialog pause the simulation and stop rendering the park. Ultra increases the pixel budget and holds resolution steady. Fast uses simpler lighting with no planar reflections or depth effects. On devices without floating-point render targets, the game falls back to simpler shading. The browser remembers your lighting and quality selections when local storage is available.
+
+Press **P** to save a clean view at the current aspect ratio, up to 3,840 pixels on the longer edge. The game rerenders the same pose at full quality. Exporting a PNG can cause a short pause and uses additional GPU memory.
+
+## What the animation shows
+
+The board pivots on its rear axle, strikes the ground with the tail and follows a gravity arc. Flip and spin are separate rotations. Shoe placement samples the curved grip surface under a shaped sole. The ankle, knee and hip motion drives the leg mesh at runtime. The paths are projections of selected points on each shoe. On touchscreens, the deck projection defines the contact areas and flick directions. The two-thumb gesture selects a hand-authored takeoff. The remaining roll, spin, pitch and height curve determine when the grip is ready. The shoes wait above the board until a fresh touch brings each shoe down. The same two contacts steer the balance on rails and manual pads.
+
+These are examples of footwork. Real skaters differ in setup, jump height, timing and which foot meets the grip first. The animation has no motion capture or biomechanical validation. The visible pose, path markers and game scoring windows are visual aids. Practice and Challenge share a flatground area with boundaries. Street uses scripted routes, timed tricks and a balance mechanic. There is no general grind, ramp or ragdoll simulation. The game stores the best challenge score locally when browser storage is available.
+
+### Technique references
+
+- [Kickflip, skatedeluxe](https://www.skatedeluxe.com/en/g/skateboard-trick-tips/flat/how-to-kickflip)
+- [Heelflip, skatedeluxe](https://www.skatedeluxe.com/en/g/skateboard-trick-tips/flat/how-to-heelflip)
+- [360 flip, Sidewalk Basics](https://sidewalkmag.com/longform/advanced-360-flip)
+- [360 flip, Braille Skateboarding](https://www.brailleskateboarding.com/blogs/news/how-to-360-flip-the-easiest-way-tutorial-2021)
+
+## Build the standalone file
+
+Use Node.js 22 and npm. From the directory containing this README, run the following commands.
+
+```sh
+npm ci
+npm run build
+```
+
+The build writes `../outputs/SOLE.html` next to the source folder. No local server is needed. The esbuild bundle includes Three.js, the Barlow Condensed and DM Sans fonts and CC0 material files. See **Credits.txt** for source links and licenses.
+
+## Source map
+
+| File | Purpose |
+| --- | --- |
+| game.html, game.css, menus.css, icons.js | Opening mode selector, Settings dialog, feedback and controls |
+| game.js | Practice, gestures, riding, timeline, scoring and challenge state |
+| thumbs.js | Projected two-thumb gestures and board hit testing |
+| trace.js | Interactive shoe paths and pointer scoring |
+| line.js, course.js | Street routes, scoring, replay and obstacle geometry |
+| street.js, street.html, street.css, street-fx.js | Street controls, overlays and effects |
+| motion.js | Trick poses, coaching cues and sole contact |
+| deck.js, rider.js | Original procedural skateboard, footwear and articulated legs |
+| world.js, park.js | Harbor, birds, lights and the rider’s shadow |
+| weather.js | Rain, spray and airborne leaves |
+| light.js, pier-light.js, film.js | HDR skies, soft shadows, ambient occlusion, glow, depth of field and color |
+| pavement.js, scatter.js | Surface materials, planar reflections, tire marks, leaves and grit |
+| view.js, lens.js | First-person camera, horizontal fisheye and adaptive renderer |
+| poster-*.webp | Mode covers rendered from the game |
+| lamp-shadows.js | Paired lamp projections and height-dependent shadows on the pier |
+| support.js | Board, wheel and truck contact shadows on the pier, rails and manual pads |
+| contact.js | Contact lighting from the shoe and board profiles |
+| audio.js | Stereo Web Audio wheel noise and board impacts |
+| build.mjs | Offline HTML bundler |
+
+## Check a build
+
+Run `node menu-test.mjs` for the opening screen, mode changes, pausing, mobile layouts and graphics scaling.
+
+Run `node touch-test.mjs` with Chrome installed for both stances in portrait and landscape, including the two strokes, held or cancelled inputs, one-foot catches, misses and a five-trick line. Use `--quick` for a shorter check or `--line` for the demo, tre flips and the Challenge line. Run `node street-test.mjs touch` for two obstacles with real Chrome touch events and `node street-test.mjs balance` for grinds and manuals. Add `--full-speed` to the balance test to select 1× from Settings. These use Chrome mobile emulation. Run `node catch-test.mjs` for catch geometry, foot planting and timing at 30, 60 and 120 Hz.
+
+Use `node touch-test.mjs --placement` to compare centered, narrow, wide, edge and missed catches. Use `node street-test.mjs balance --wide --full-speed` to carry a Sketchy catch into a grind or manual and verify its grade in replay.
+
+Run `npm test` with Chrome installed. The Playwright script launches a temporary offline browser, tries eight gestures in each stance, plays a full challenge, misses a catch, checks frame stepping and samples multiple viewport sizes. Test screenshots go in the source folder.
+
+Run `node graphics-check.mjs` to exercise the four lighting presets, four deck prints and three quality settings, check saved preferences and write four test PNGs and several JPEG screenshots into the source folder. This test expects a graphics-accelerated Chrome installation.
+
+Run `node line-test.mjs` for simulated Street runs at each trick speed, `node street-test.mjs` for full runs and replay in Chrome, and `node trace-test.mjs` to test all eight paths in both stances. Use `node street-test.mjs look` for a shorter visual check of Street at several sizes.
+
+Run `npm run check:contacts` to sample shoe, board and ground clearances. The test rasterizes the meshes on a common grid. Output distances are millimeters, followed by the sample time in milliseconds. A negative shoe or floor clearance indicates potential overlap. The signed spread can go negative on a push because the rear foot swings past the front foot beside the board. The geometric checks sample discrete poses and cannot establish anatomical accuracy.
+
+For finer sampling or alternate modes, use the following examples in a POSIX shell.
+
+```sh
+N=400 STEP=1 MODE=trick node clearance.mjs
+GOOFY=1 MODE=trick,miss,late,push,settle,recover node clearance.mjs
+```

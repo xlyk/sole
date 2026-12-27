@@ -1,0 +1,568 @@
+// Run after building SOLE.html. Default: both phones, full gesture matrix and
+// consecutive line. --quick: smoke test. --line or line: Watch and line only.
+// Use actual Chrome touch contacts throughout, without game hooks or a fake clock.
+import { chromium } from 'playwright-core';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+process.chdir(fileURLToPath(new URL('.', import.meta.url)));
+
+const fisheye = process.argv.includes('--fisheye');
+const quick = process.argv.includes('--quick');
+const onlyLine = process.argv.some((a) => ['line', '--line'].includes(a));
+const browser = await chromium.launch({
+  channel: 'chrome',
+  headless: true,
+  args: ['--enable-unsafe-swiftshader'],
+});
+const url = new URL('../outputs/SOLE.html', import.meta.url).href;
+const failures = [];
+const landed = /Perfect|Clean|Solid|Sketchy/i;
+
+async function check(width, height) {
+  const landscape = width > height;
+  const size = width + 'x' + height;
+  const nativeStance = landscape ? 'Goofy' : 'Regular';
+  const page = await browser.newPage({
+    viewport: { width, height },
+    screen: { width, height },
+    deviceScaleFactor: 1,
+    hasTouch: true,
+    isMobile: true,
+    offline: true,
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const errors = [];
+  let label = 'initial';
+  const capture = (name) =>
+    page.screenshot({
+      path: 'touch-' + size + '-' + name.replaceAll(' ', '-') + '.jpg',
+      quality: 92,
+    });
+  const text = async (selector) => (await page.locator(selector).textContent()).trim();
+  const tap = (selector) => page.locator(selector).tap({ timeout: 4500 });
+  const frame = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r())));
+  const waitUntil = (fn, arg, timeout = 8500) => page.waitForFunction(fn, arg, { timeout });
+  const progress = (ms) => waitUntil((target) => +document.querySelector('#seek').value >= target, ms);
+  const state = () =>
+    page.evaluate(() => ({
+      name: document.querySelector('#name')?.textContent,
+      phase: document.querySelector('#phase')?.textContent,
+      ms: +document.querySelector('#seek')?.value,
+      mode: document.body.classList.contains('challenge') ? 'challenge' : 'practice',
+      planted: document.querySelector('#onGrip')?.dataset.planted,
+      ready: document.querySelector('#onGrip')?.dataset.ready === 'true',
+      fingers: window.thumbLog?.active.size,
+      events: window.thumbLog?.events.slice(-12),
+      plants: window.thumbLog?.plants.slice(-12),
+    }));
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(e.message));
+
+  function point(id, x, y) {
+    assert.ok(Number.isFinite(x) && Number.isFinite(y), 'Missing projected touch coordinates');
+    assert.ok(x > 0 && x < width && y > 0 && y < height, 'Touch outside viewport ' + [x, y]);
+    return { id, x, y, radiusX: 6, radiusY: 6, force: 0.62 };
+  }
+  const send = (type, touchPoints = []) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const down = (...points) => send('touchStart', points);
+  const up = () => send('touchEnd');
+  const move = (...points) => send('touchMove', points);
+  const cancel = () => send('touchCancel');
+  const pair = (tail, front, first) => (first === 'front' ? [front, tail] : [tail, front]);
+  async function noGauge() {
+    assert.ok(!(await page.locator('#timeline').isVisible()), 'Timeline must stay in Watch');
+    assert.ok(!(await page.locator('#zone').isVisible()), 'Catch should use the projected grip');
+  }
+  async function padsFor(stance, name) {
+    await waitUntil(
+      (name) =>
+        document.querySelector('#name').textContent.trim() === name &&
+        +document.querySelector('#seek').value === 0 &&
+        document.querySelector('#thumbPads:not([hidden])') &&
+        ['scoopArrow', 'thumbArrow'].every((id) => {
+          const a = document.getElementById(id);
+          return a && !a.hasAttribute('hidden') && +a.getAttribute('x2') > 0;
+        }),
+      name,
+    );
+    await frame();
+    await noGauge();
+    const projected = await page.evaluate(() => {
+      const xy = (id, x, y) => [x, y].map((attr) => Number(document.getElementById(id).getAttribute(attr)));
+      const read = (role, arrow) => {
+        const start = xy(role + 'Pad', 'cx', 'cy');
+        const end = xy(arrow, 'x2', 'y2');
+        const el = document.getElementById(arrow);
+        return {
+          start,
+          end,
+          hit: document.elementFromPoint(...start)?.id,
+          visible: el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden',
+        };
+      };
+      return [read('tail', 'scoopArrow'), read('front', 'thumbArrow')];
+    });
+    for (const pad of projected) {
+      assert.equal(pad.hit, 'ride', 'Thumb pad blocked ' + JSON.stringify(pad));
+      assert.ok(pad.visible, 'Both arrows must be visible in setup');
+      assert.ok(
+        Math.hypot(pad.end[0] - pad.start[0], pad.end[1] - pad.start[1]) > 10,
+        'Missing movement cue',
+      );
+    }
+    const [tail, front] = projected.map((p, i) => point(i + 1, ...p.start));
+    const [snap, flick] = projected.map((p, i) => point(i + 1, ...p.end));
+    assert.equal(tail.x > front.x, (stance === 'Regular') !== fisheye, 'Wrong stance or lens direction');
+    if (fisheye) assert.ok(Math.abs(tail.x - front.x) > Math.abs(tail.y - front.y), 'Board must roll across the screen');
+    return { tail, front, snap, flick };
+  }
+  async function chooseMode(mode, initial = false) {
+    if (!initial) await tap('#changeMode');
+    const menu = page.locator('#modeMenu');
+    await menu.waitFor({ state: 'visible' });
+    for (const name of ['practice', 'street', 'challenge'])
+      assert.ok(await menu.locator('#' + name).isVisible(), 'Missing mode ' + name);
+    await tap('#' + mode);
+    await menu.waitFor({ state: 'hidden' });
+    assert.equal((await state()).mode, mode);
+  }
+  async function settingsChecks() {
+    label = 'practice-settings';
+    const panel = page.locator('#settingsPanel');
+    const close = async () => {
+      await tap('#settingsDone');
+      await panel.waitFor({ state: 'hidden' });
+    };
+    for (const sel of ['#guides', '#drawFoot', '#rate', '#rates'])
+      assert.equal(await page.locator(sel).isVisible(), false, sel + ' should stay off the HUD');
+    await tap('#settings');
+    const rate = panel.locator('#rates button.active');
+    assert.equal(await rate.textContent(), '0.5×');
+    await panel.locator('#rates button').last().tap();
+    assert.equal(await rate.textContent(), '1×');
+    await tap('#guides');
+    await close();
+    await page.locator('#paths #flickRing').waitFor();
+    await tap('#settings');
+    assert.equal(await rate.textContent(), '1×');
+    await panel.locator('#rates button').filter({ hasText: /^0\.5×$/ }).tap();
+    await tap('#drawFoot');
+    await close();
+    await page.locator('#trackInstructions').waitFor();
+    await page.locator('#paths polyline').first().waitFor();
+    await tap('#settings');
+    assert.equal(await panel.locator('#guides').getAttribute('aria-pressed'), 'false');
+    await tap('#drawFoot');
+    await close();
+    await page.locator('#thumbPads').waitFor();
+    console.log('PASS', size, label);
+  }
+  async function setup(stance, mode, name) {
+    const current = await state();
+    if (current.mode === 'challenge') await chooseMode('practice');
+    else if (current.ms !== 0) {
+      await chooseMode('challenge');
+      await chooseMode('practice');
+    }
+    if (!(await text('#stance')).includes(stance)) await tap('#stance');
+    assert.ok((await text('#stance')).includes(stance), 'Expected ' + stance);
+    if ((await text('#name')) !== name) {
+      await tap('#choose');
+      await page
+        .locator('#trickList button')
+        .filter({ hasText: new RegExp('^' + name + '(?:[0-9]|$)', 'i') })
+        .first()
+        .tap({ timeout: 4500 });
+    }
+    if (mode === 'challenge') await chooseMode('challenge');
+    if (mode === 'challenge')
+      assert.ok(!(await page.locator('#play').isVisible()), 'Desktop pop button visible');
+    else assert.match(await text('#play'), /Watch/i);
+    return padsFor(stance, name);
+  }
+  async function pressPair({ tail, front }, first) {
+    const order = pair(tail, front, first);
+    await down(order[0]);
+    await page.waitForTimeout(55);
+    await down(...order);
+    await page.waitForTimeout(195);
+    const current = await state();
+    assert.equal(current.fingers, 2, 'Both trusted touch pointers must reach #ride');
+    assert.ok(current.ms < 290, 'Two motionless fingers launched the trick');
+  }
+  async function idle(message) {
+    await page.waitForTimeout(265);
+    const current = await state();
+    assert.equal(current.ms, 0, message);
+    assert.equal(current.fingers, 0, 'Leaked contact after release or cancellation');
+    assert.equal(await page.locator('body.live').count(), 0, 'Stuck in live mode after rejected input');
+    assert.doesNotMatch(current.phase, landed);
+  }
+  async function rejectInvalid(stance, mode) {
+    await setup(stance, mode, 'Kickflip');
+    const cases = quick
+      ? ['still', 'static-rear', 'cancel']
+      : [
+          'tail-only',
+          'front-only',
+          'still',
+          'static-rear',
+          'static-front',
+          'old-slide',
+          'old-snap',
+          'wrong-way',
+          'cancel',
+        ];
+    for (const test of cases) {
+      label = [stance, mode, test].join('-');
+      const p = await padsFor(stance, 'Kickflip');
+      if (test === 'tail-only' || test === 'front-only') {
+        const rear = test === 'tail-only';
+        await down(rear ? p.tail : p.front);
+        await move(rear ? p.snap : p.flick);
+        await up();
+      } else {
+        await pressPair(p, 'tail');
+        if (test === 'static-rear') await move(p.tail, p.flick);
+        if (test === 'wrong-way')
+          await move(point(1, 2 * p.tail.x - p.snap.x, 2 * p.tail.y - p.snap.y), p.flick);
+        if (test === 'old-slide') {
+          await move(p.tail, p.flick);
+          await page.waitForTimeout(350);
+          await move(p.snap, p.flick);
+        }
+        if (test === 'old-snap') {
+          await move(p.snap, p.front);
+          await page.waitForTimeout(740);
+          await move(p.snap, p.flick);
+        }
+        if (test === 'static-front' || test === 'cancel') await move(p.snap, p.front);
+        if (test === 'cancel') await cancel();
+        else await up();
+      }
+      await idle('Invalid launch accepted: ' + test);
+      if (test === 'cancel') {
+        // A cancelled snap must not be reusable by the next front swipe.
+        const next = await padsFor(stance, 'Kickflip');
+        await down(next.front);
+        await move(next.flick);
+        await up();
+        await idle('Cancelled tail snap remained armed');
+      }
+      console.log('PASS', size, label);
+    }
+  }
+  async function launch(p, first, name, shots, hold) {
+    await pressPair(p, first);
+    await move(...pair(p.snap, p.front, first));
+    await frame();
+    if (shots) await page.waitForTimeout(125);
+    const loaded = (await state()).ms;
+    assert.ok(
+      loaded > (shots ? 345 : 226) && loaded <= 362,
+      'Rear snap should rock the deck without taking off: ' + loaded,
+    );
+    if (shots) await capture('snap');
+    // Keep the rear contact at the tip of its own projected arrow.
+    await move(...pair(p.snap, p.flick, first));
+    await progress(420);
+    const current = await state();
+    assert.equal(current.fingers, 2, 'Expected a launch before either finger lifted');
+    assert.equal(current.name, name);
+    assert.doesNotMatch(current.phase, /Perfect|Clean|Solid|Sketchy|Too early|Too late/i);
+    if (!hold) await up();
+    if (shots) {
+      await progress(490);
+      await capture('airborne');
+    }
+    await noGauge();
+  }
+  async function targets() {
+    const snapshot = await waitUntil(() => {
+      const signal = document.querySelector('#onGrip[data-ready="true"]');
+      if (!signal) return false;
+      const circle = (id) => {
+        const pad = document.getElementById(id);
+        if (!pad || !pad.hasAttribute('cx') || !pad.hasAttribute('cy')) return null;
+        const x = +pad.getAttribute('cx'),
+          y = +pad.getAttribute('cy');
+        return [x, y, document.elementFromPoint(x, y)?.id];
+      };
+      const front = circle('frontCatchPad'),
+        back = circle('tailCatchPad');
+      if (!front || !back) return false;
+      window.thumbLog.plants.length = 0;
+      return { front, back, planted: signal.dataset.planted, fingers: window.thumbLog.active.size };
+    });
+    const snapshotData = await snapshot.jsonValue();
+    const { front, back } = snapshotData;
+    assert.equal(front[2], 'ride', 'Blocked front catch target');
+    assert.equal(back[2], 'ride', 'Blocked rear catch target');
+    assert.ok(Math.hypot(front[0] - back[0], front[1] - back[1]) > 42, 'Catch pads overlap');
+    assert.equal(snapshotData.planted, 'none', 'Board caught before any fresh touchdown');
+    return {
+      front: point(3, front[0], front[1]),
+      back: point(4, back[0], back[1]),
+      fingers: snapshotData.fingers,
+    };
+  }
+  async function catchBoard(kind, first, shots) {
+    if (kind === 'early') {
+      assert.equal((await state()).ready, false);
+      await down(point(3, width / 2, height / 2));
+      await up();
+      return;
+    }
+    const targetsNow = await targets();
+    const a = targetsNow[first],
+      b = targetsNow[first === 'front' ? 'back' : 'front'];
+    assert.equal(targetsNow.fingers, kind === 'held' ? 2 : 0);
+    if (kind === 'late') {
+      await capture('catch');
+    } else if (kind === 'held') {
+      // Original contacts remain active, even if dragged over the bolts.
+      await move(
+        point(1, targetsNow.back.x, targetsNow.back.y),
+        point(2, targetsNow.front.x, targetsNow.front.y),
+      );
+    } else if (kind === 'offboard') {
+      const outside = point(3, width * 0.07, height * 0.37);
+      assert.equal(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id, outside), 'ride');
+      await down(outside);
+      await up();
+      assert.equal((await state()).planted, 'none');
+    } else {
+      await down(a);
+      await waitUntil((side) => document.querySelector('#onGrip').dataset.planted === side, first, 1200);
+      const partial = await state();
+      assert.equal(partial.fingers, 1);
+      assert.doesNotMatch(partial.phase, landed, 'One thumb completed the catch');
+      if (kind === 'landed') {
+        // The free truck is still moving after the first thumb lands,
+        // particularly on a tre. Aim the second touch at its current bolts.
+        const free = first === 'front' ? 'tailCatchPad' : 'frontCatchPad';
+        const xy = await page.evaluate((id) => {
+          const pad = document.getElementById(id);
+          return [+pad.getAttribute('cx'), +pad.getAttribute('cy')];
+        }, free);
+        await down(a, point(b.id, ...xy));
+        await waitUntil(
+          () =>
+            window.thumbLog.plants.includes('both') ||
+            document.querySelector('#onGrip').dataset.planted === 'both',
+          null,
+          1800,
+        );
+        assert.equal((await state()).fingers, 2);
+        await up();
+      } else if (kind === 'same-side') {
+        await down(a, point(b.id, a.x + 9, a.y + 5));
+        const same = await state();
+        assert.equal(same.fingers, 2);
+        assert.notEqual(same.planted, 'both', 'Same-side contacts claimed both bolts');
+        assert.doesNotMatch(same.phase, landed);
+      } else if (kind === 'drift') {
+        const away = point(a.id, width * 0.3, height * 0.22);
+        await move(away);
+        await waitUntil(() => document.querySelector('#onGrip').dataset.planted === 'none', null, 1200);
+        await down(away, b);
+      } else if (kind === 'nonoverlap') {
+        await up();
+        await down(b);
+        assert.doesNotMatch((await state()).phase, landed, 'Separated taps completed a catch');
+      } else if (kind === 'cancel-catch') {
+        await cancel();
+        await down(b);
+      } else {
+        assert.equal(kind, 'partial');
+        await page.waitForTimeout(90);
+        await capture('one-planted');
+      }
+    }
+    if (kind !== 'landed') {
+      await progress(930);
+      const miss = await state();
+      if (miss.fingers) await up();
+      assert.ok(!miss.plants.includes('both'), 'Invalid catch planted both feet: ' + kind);
+    }
+  }
+  async function attempt(stance, mode, name, first, kind = 'landed', lineIndex = 0) {
+    label = [stance, mode, name, first, kind].join('-');
+    const p = lineIndex > 1 ? await padsFor(stance, name) : await setup(stance, mode, name);
+    const shots = kind === 'landed' && name === 'Kickflip' && mode === 'challenge' && stance === nativeStance;
+    if (shots) await capture('setup');
+    if (lineIndex) await capture(name + '-pads');
+    await launch(p, first, name, shots, kind === 'held');
+    await catchBoard(kind, first === 'tail' ? 'front' : 'back', shots);
+    const expected = kind === 'landed' ? /Perfect|Clean/i : kind === 'early' ? /Too early/i : /Too late/i;
+    await progress(960);
+    const final = await state();
+    assert.match(final.phase, expected);
+    assert.equal(final.fingers, 0);
+    if (shots) await capture('landed');
+    if (kind !== 'landed') await capture('missed-' + kind);
+    if (lineIndex) await capture(name + '-landed');
+    await progress(1240);
+    if (lineIndex) {
+      const goal = lineIndex === 5 ? 'Line complete' : lineIndex + ' of 5 landed';
+      await waitUntil((goal) => document.querySelector('#goal').textContent === goal, goal, 1200);
+    }
+    console.log('PASS', size, label, final.phase, lineIndex ? 'line ' + lineIndex : '');
+  }
+  // Sample in projected truck coordinates, including lateral and
+  // lengthwise hits outside the bolt guides. Never feed the game a grade.
+  async function placementChecks() {
+    let center, tips;
+    for (const [kind, u, v, rating] of [
+      ['center', 1, 0, /Perfect/],
+      ['inside', 0.43, 0, /Solid|Sketchy/],
+      ['pockets', 1.85, 0, /Sketchy/],
+      ['rail', 1, 0.455, /Solid|Sketchy/],
+      ['off-side', 1, 0.93, /Too late/],
+    ]) {
+      label = nativeStance + '-' + kind;
+      const pads = await setup(nativeStance, 'challenge', 'Kickflip');
+      await launch(pads, 'tail', 'Kickflip', false, false);
+      await progress(790);
+      const { front, back } = await targets();
+      const dx = (front.x - back.x) / 2,
+        dy = (front.y - back.y) / 2;
+      const deltaX = (u - 1) * dx - v * dy,
+        deltaY = (u - 1) * dy + v * dx;
+      if (kind !== 'center') assert.ok(Math.hypot(deltaX, deltaY) > 19);
+      await down(point(3, front.x + deltaX, front.y + deltaY), point(4, back.x - deltaX, back.y - deltaY));
+      await frame();
+      await up();
+      await progress(963);
+      const { phase } = await state();
+      assert.match(phase, rating);
+      const score = parseInt(await text('#points'), 10);
+      if (kind === 'center') center = score;
+      if (kind === 'pockets') tips = score;
+      if (kind === 'off-side') assert.equal(score, 0);
+      else assert.ok(score > 0 && (kind === 'center' || score < center));
+      console.log('PASS', size, label, phase);
+      await progress(1240);
+    }
+    assert.ok(center > tips && tips > 0);
+  }
+  async function watch() {
+    label = 'watch-exit';
+    await tap('#play');
+    await progress(170);
+    assert.ok(await page.locator('#timeline').isVisible());
+    await tap('#rideAgain');
+    assert.equal((await state()).ms, 0);
+    await noGauge();
+    console.log('PASS', size, label);
+  }
+  try {
+    await page.goto(url);
+    await page.waitForSelector('#load', { state: 'hidden', timeout: 24000 });
+    await chooseMode('practice', true);
+    assert.equal(await page.locator('#fisheye').getAttribute('aria-pressed'), 'false');
+    if (fisheye) {
+      await tap('#graphics');
+      await tap('#fisheye');
+      await tap('#graphics');
+      await page.reload();
+      await page.waitForSelector('#load', { state: 'hidden', timeout: 24000 });
+      await chooseMode('practice', true);
+      assert.equal(await page.locator('#fisheye').getAttribute('aria-pressed'), 'true');
+    }
+    await page.evaluate(() => {
+      const log = { active: new Set(), events: [], plants: [] };
+      window.thumbLog = log;
+      for (const type of ['pointerdown', 'pointerup', 'pointercancel']) {
+        document.querySelector('#ride').addEventListener(
+          type,
+          (e) => {
+            if (!e.isTrusted || e.pointerType !== 'touch') return;
+            if (type === 'pointerdown') log.active.add(e.pointerId);
+            else log.active.delete(e.pointerId);
+            log.events.push([type, e.pointerId, Math.round(e.clientX), Math.round(e.clientY)]);
+          },
+          { capture: true, passive: true },
+        );
+      }
+      const grip = document.querySelector('#onGrip');
+      new MutationObserver((records) => {
+        for (const rec of records) log.plants.push(rec.oldValue);
+        log.plants.push(grip.dataset.planted);
+      }).observe(grip, { attributes: true, attributeOldValue: true, attributeFilter: ['data-planted'] });
+    });
+    if (process.argv.includes('--placement')) {
+      await placementChecks();
+      assert.deepEqual(errors, []);
+      return;
+    }
+    await settingsChecks();
+    await capture('initial');
+    await watch();
+    if (!onlyLine) {
+      const stances = quick ? [nativeStance] : ['Regular', 'Goofy'];
+      for (const stance of stances) {
+        const first = stance === 'Regular' ? 'tail' : 'front';
+        await rejectInvalid(stance, 'practice');
+        await attempt(stance, 'practice', 'Ollie', first);
+        if (!quick) {
+          await attempt(stance, 'practice', 'Kickflip', first);
+          await rejectInvalid(stance, 'challenge');
+          await attempt(stance, 'challenge', 'Ollie', first);
+          await attempt(
+            stance,
+            landscape ? 'challenge' : 'practice',
+            'Heelflip',
+            first === 'tail' ? 'front' : 'tail',
+          );
+        }
+        if (stance === nativeStance) {
+          const misses = quick
+            ? ['partial', 'late']
+            : [
+                'early',
+                'held',
+                'late',
+                'same-side',
+                'partial',
+                'drift',
+                'nonoverlap',
+                'cancel-catch',
+                'offboard',
+              ];
+          for (const kind of misses) await attempt(stance, 'challenge', 'Kickflip', first, kind);
+        }
+        await attempt(stance, 'challenge', 'Kickflip', first);
+      }
+    }
+    if (!quick || onlyLine) {
+      await attempt(nativeStance, 'practice', 'Tre flip', 'front');
+      const line = ['Pop shove-it', 'Ollie', 'Varial kickflip', '360 shove-it', 'Double kickflip'];
+      for (const [i, name] of line.entries()) {
+        await attempt(nativeStance, 'challenge', name, i % 2 ? 'front' : 'tail', 'landed', i + 1);
+      }
+    }
+    assert.deepEqual(errors, []);
+  } catch (err) {
+    const details = await state().catch(() => null);
+    console.error('FAIL', size, label, details, errors, err.message);
+    await capture('failed-' + label).catch(() => {});
+    failures.push(new Error(size + ' ' + label + ': ' + err.message));
+  } finally {
+    await page.context().close();
+  }
+}
+try {
+  await check(390, 844);
+  await check(844, 390);
+  if (process.argv.includes('--placement')) {
+    await check(320, 568);
+    await check(568, 320);
+  }
+  if (failures.length) throw new AggregateError(failures, 'Touch regression failures');
+  console.log('Touch verification passed.');
+} finally {
+  await browser.close();
+}

@@ -1,0 +1,398 @@
+import { Line, runs, frameAt } from './line.js';
+import {
+  tricks,
+  pose,
+  catchReady,
+  catchEnd,
+  catchGrade,
+  placementError,
+  gripStart,
+  liveTrickRate,
+} from './motion.js';
+import { Object3D, Vector3 } from 'three';
+import assert from 'node:assert/strict';
+
+function advanceTo(l, predicate) {
+  for (let i = 0; i < 900 && l.state === 'ride' && !predicate(); i++) l.advance(1 / 60, 0);
+  assert.ok(predicate(), l.reason || 'Timed out in ' + l.phase);
+}
+const hold = (steer = 0) => ({ engaged: true, steer });
+const correction = (l) => hold(Math.min(0.7, Math.max(-0.7, -l.tilt * 1.65)));
+function grip(offset) {
+  const front = { x: -0.18 - 0.144 * offset, z: 0.063 * offset };
+  const back = { x: 0.18 - 0.144 * offset, z: -0.063 * offset };
+  return { front, back, error: placementError(front, back) };
+}
+const offsets = [0, 0.22, 0.49, 0.85, 1];
+const labels = ['Perfect', 'Clean', 'Solid', 'Sketchy'];
+for (const run of runs) {
+  // Check every obstacle with both input paths. Early and late catches
+  // should be judged against the returning grip on that particular trick.
+  for (const [touch, rate] of [
+    [false, 0.5],
+    [true, 0.1],
+    [true, 0.25],
+    [true, 0.5],
+    [true, 1],
+  ])
+    for (const delay of [0, 0.78, -0.79]) {
+      const l = new Line(run.i, touch, undefined, touch, rate);
+      const pull = delay < 0 ? 0.02 : delay > 0 ? 1 : 1.6;
+      let down,
+        readyAt,
+        plants = null,
+        lastGate = -1;
+      for (let i = 0; i < 8000 && l.state === 'ride'; i++) {
+        if (l.phase === 'pop') {
+          if (lastGate !== l.gate) {
+            lastGate = l.gate;
+            down = readyAt = plants = null;
+            assert.equal(l.caughtAt, null);
+            assert.equal(l.plants, null);
+            assert.equal(l.placement, null);
+            assert.equal(l.catchGrade, null);
+            assert.equal(l.t, 0);
+          }
+          if (touch && l.look < 0.15) {
+            down ??= l.clock;
+            l.load(Math.min(1, pull, (l.clock - down) * 3));
+          }
+          if (l.meter().amt >= delay) {
+            const d = l.d;
+            if (touch) {
+              assert.ok(
+                down !== null && l.clock - down > 0.65,
+                'Too little setup time before ' + l.obstacle.kind,
+              );
+              assert.equal(l.t, 0.226 * Math.min(1, pull));
+              l.load(pull);
+              assert.equal(l.t, 0.226 * pull);
+              l.press(l.obstacle.call);
+              plants = { front: 0, back: 0 };
+            } else l.press();
+            assert.equal(l.caughtAt, Infinity);
+            assert.equal(l.meter(), null);
+            const incoming = l.scale;
+            l.advance(1 / 120, 0, plants);
+            if (touch) assert.ok(Math.abs(l.scale - incoming) < 0.01, 'Speed jumped on launch');
+            assert.ok(l.d > d && l.d - d < 0.045, 'Jumped at takeoff');
+          }
+        } else if (l.phase === 'catch') {
+          const ready = catchReady(tricks[l.idx], l.t);
+          if (ready) readyAt ??= l.clock;
+          const lastMoment = touch && delay > 0;
+          if (
+            ready &&
+            l.t >=
+              (lastMoment
+                ? catchEnd - 0.019 * liveTrickRate(l.idx, catchEnd, rate, run.catchMargin)
+                : 0.805 + delay * 0.067)
+          ) {
+            if (lastMoment) {
+              const available = l.clock - readyAt;
+              const expected = (catchEnd - gripStart[l.idx]) / l.trickRate + run.catchMargin;
+              assert.ok(
+                available >= expected - 0.065 && available <= expected + 0.02,
+                tricks[l.idx].name + ' catch available for ' + available.toFixed(3) + ' s',
+              );
+            }
+            const placement = touch ? grip(offsets[l.gate]) : null;
+            l.press(placement);
+            // Sliding on a rail or replanting must not edit a recorded catch.
+            if (placement) placement.front.x = -0.11;
+            assert.equal(l.caughtAt, l.t);
+            assert.equal(l.phase, 'lock');
+            assert.equal(l.needsGrip, touch && l.obstacle.isLong);
+          }
+        }
+        // Reuse the same live object as the touch controls do. Alternate
+        // which shoe reaches the bolts first and complete the second later.
+        if (plants && readyAt != null) {
+          const first = l.gate % 2 ? 'back' : 'front';
+          for (const side of ['front', 'back']) {
+            if (side === first || l.phase !== 'catch') plants[side] = Math.min(1, plants[side] + 16 / 60);
+          }
+        }
+        const k = Math.abs(l.tilt) > 0.16 ? -Math.sign(l.tilt) : 0;
+        const before = l.scale;
+        const phase = l.phase;
+        const tilt = l.tilt;
+        l.advance(1 / 60, touch ? correction(l) : k, plants);
+        if (touch && ['catch', 'lock', 'balance'].includes(phase)) {
+          // The rolling approach and the hand-driven snap must blend smoothly.
+          assert.ok(Math.abs(before - l.scale) < 0.19, 'Speed jumped during ' + phase + ' at ' + l.t);
+          assert.ok(Math.abs(tilt - l.tilt) < 0.09, 'Tilt jumped during ' + phase);
+        }
+      }
+      assert.equal(l.state, 'result', l.reason);
+      assert.equal(l.tape.results.length, 5);
+      assert.equal(l.chain, 5);
+      const tape = JSON.parse(JSON.stringify(l.tape));
+      const contacts = tape.cues.filter(([, name]) => name === 'land');
+      for (const r of tape.results) {
+        const a = frameAt(tape, r.apex);
+        assert.equal(r.idx, a.idx);
+        assert.ok(Math.abs(a.t - 0.636) < 0.03);
+        assert.ok(catchReady(tricks[r.idx], r.caughtAt));
+        if (touch) assert.ok(Math.abs(frameAt(tape, r.time).t - 0.226 * pull) < 0.002);
+        const caught = tape.cues.find(([t, name]) => name === 'catch' && t >= r.time);
+        assert.ok(Math.abs(frameAt(tape, caught[0]).t - r.caughtAt) < 0.002);
+        if (touch) {
+          const placement = grip(offsets[r.gate]);
+          assert.deepEqual(r.placement, JSON.parse(JSON.stringify(placement)));
+          assert.deepEqual(r.catchGrade, catchGrade(placement.error, r.caughtAt));
+          assert.ok(labels.indexOf(r.rating) >= labels.indexOf(r.catchGrade.label));
+          assert.deepEqual(frameAt(tape, caught[0]).placement, r.placement);
+          assert.deepEqual(a.plants, { front: 0, back: 0 });
+          if (delay > 0) {
+            assert.deepEqual(frameAt(tape, caught[0] - 0.04).placement, r.placement);
+            const first = r.gate % 2 ? 'back' : 'front';
+            const second = first === 'front' ? 'back' : 'front';
+            const partial = frameAt(tape, caught[0]).plants;
+            assert.equal(partial[first], 1);
+            assert.equal(partial[second], 0);
+            const settling = frameAt(tape, caught[0] + 0.038).plants;
+            assert.equal(settling[first], 1);
+            assert.ok(settling[second] > 0.5 && settling[second] < 0.7);
+          }
+          assert.deepEqual(frameAt(tape, caught[0] + 0.1).plants, { front: 1, back: 1 });
+        } else {
+          assert.equal(a.plants, null);
+          assert.equal(a.placement, null);
+          assert.equal(r.catchGrade, undefined);
+        }
+        for (const peak of run.route[r.gate].isLong ? [1, 1.4] : [1]) {
+          const [at] = contacts.shift();
+          const impact = (offset) => frameAt(tape, at + offset).impact / peak;
+          assert.equal(impact(0), 0);
+          assert.ok(Math.abs(impact(0.03) - 0.5) < 0.07);
+          assert.ok(impact(0.06) > 0.94 && impact(0.06) <= 1);
+          assert.ok(Math.abs(impact(0.16) - Math.exp(-0.86)) < 0.01);
+        }
+      }
+      assert.equal(contacts.length, 0);
+      assert.equal(frameAt(tape, tape.frames.at(-1)[0]).plants, null);
+      assert.equal(frameAt(tape, tape.frames.at(-1)[0]).placement, null);
+      const legacy = { frames: tape.frames.map((frame) => frame.slice(0, 17)) };
+      assert.equal(frameAt(legacy, tape.results[0].apex).plants, null);
+      assert.equal(frameAt(legacy, tape.results[0].apex).placement, null);
+      console.log(run.name, touch ? 'touch ' + rate : 'desktop', delay, l.clock.toFixed(2), l.score);
+    }
+
+  const b = new Line(run.i);
+  b.press();
+  assert.equal(b.state, 'miss');
+  b.retry();
+  advanceTo(b, () => b.state === 'miss');
+  assert.equal(b.retries, 2);
+  b.retry();
+  advanceTo(b, () => b.meter().amt >= 0);
+  b.press();
+  b.press();
+  assert.equal(b.state, 'miss');
+  assert.equal(b.miss, true);
+  assert.equal(b.caughtAt, b.t);
+
+  const t = new Line(run.i, false, undefined, true);
+  const call = t.obstacle.call,
+    wrong = (call + 1) % tricks.length;
+  t.select(wrong);
+  assert.equal(t.idx, call);
+  advanceTo(t, () => t.look < 0.15);
+  t.load(0.5);
+  assert.equal(t.t, 0.113);
+  t.load(0);
+  assert.equal(t.t, 0);
+  t.load(1);
+  assert.equal(t.t, 0.226);
+  t.load(2);
+  assert.equal(t.t, 0.226 * 1.6);
+  assert.ok(t.t > 0.334 && t.t < 0.38);
+  for (const goofy of [false, true]) {
+    const deck = new Object3D();
+    const { arc } = pose(tricks[call], t.t, deck, new Object3D(), new Object3D(), { goofy });
+    const gap = (x) =>
+      new Vector3(x, -0.063, 0).applyQuaternion(deck.quaternion).add(deck.position).y - 0.027;
+    assert.equal(arc, 0);
+    assert.ok(Math.abs(gap(0.18)) < 1e-6, 'Rear wheels lost contact during snap');
+    assert.ok(gap(-0.18) > 0.04, 'Nose did not rise during snap');
+  }
+  advanceTo(t, () => t.meter().active);
+  t.press();
+  assert.equal(t.phase, 'pop');
+  t.press(wrong);
+  assert.equal(t.reason, 'Wrong trick');
+  assert.equal(t.state, 'miss');
+  assert.equal(t.score, 0);
+  t.retry();
+  assert.equal(t.idx, call);
+  assert.equal(t.t, 0);
+  advanceTo(t, () => t.meter().active);
+  t.load(1.6);
+  t.press(call);
+  advanceTo(t, () => t.t >= 0.61);
+  t.press();
+  assert.equal(t.reason, 'Early catch');
+  assert.equal(t.caughtAt, t.t);
+  assert.equal(t.miss, true);
+  t.retry();
+  assert.equal(t.caughtAt, null);
+  advanceTo(t, () => t.meter().active);
+  t.load(1.6);
+  t.press(call);
+  advanceTo(t, () => catchReady(tricks[call], t.t));
+  const readyAt = t.clock;
+  advanceTo(t, () => t.state === 'miss');
+  const duration = t.clock - readyAt;
+  const expected = (catchEnd - gripStart[call]) / t.trickRate + run.catchMargin;
+  assert.ok(Math.abs(duration - expected) < 0.022);
+  console.log(run.name, 'touch catch', duration.toFixed(3) + ' s');
+  assert.equal(t.miss, 'late');
+  assert.equal(t.caughtAt, Infinity);
+  assert.ok(t.t > catchEnd && t.t <= catchEnd + 1 / 120);
+}
+
+// Isolate placement from launch timing, catch timing and rail steering.
+// A sketchy catch still lands and chains, but earns fewer trick points.
+for (const run of runs) {
+  const results = offsets.map((offset) => {
+    const l = new Line(run.i, false, undefined, true);
+    advanceTo(l, () => l.meter().amt >= 0);
+    l.load(1.6);
+    l.press(l.idx);
+    advanceTo(l, () => l.t >= 0.805);
+    l.press(grip(offset));
+    for (let i = 0; i < 300 && l.phase !== 'land' && l.state === 'ride'; i++)
+      l.advance(1 / 60, correction(l), { front: 1, back: 1 });
+    assert.equal(l.chain, 1, l.reason);
+    return l.tape.results[0];
+  });
+  assert.deepEqual(
+    results.map((r) => r.rating),
+    [...labels, 'Sketchy'],
+  );
+  for (const [i, r] of results.entries()) {
+    assert.equal(r.pop, results[0].pop);
+    assert.equal(r.caughtAt, results[0].caughtAt);
+    assert.equal(r.control, results[0].control);
+    if (i) assert.ok(r.pts < results[i - 1].pts);
+  }
+  console.log(
+    run.name,
+    'same timing, wider catches',
+    results.map((r) => r.pts),
+  );
+}
+
+for (const [idx, tr] of tricks.entries()) {
+  for (const early of [false, true]) {
+    const l = new Line(0);
+    l.select(idx);
+    advanceTo(l, () => l.meter().active);
+    l.press();
+    advanceTo(l, () => (early ? l.t >= 0.627 : catchReady(tr, l.t)));
+    l.press();
+    assert.equal(l.state, early ? 'miss' : 'ride', tr.name);
+    assert.equal(l.caughtAt, l.t);
+  }
+}
+
+// Isolate every long obstacle. Use a real pop and an early valid catch so the
+// lock lasts long enough to verify that regrip time starts only at landing.
+const heldFeet = { front: 1, back: 1 };
+const missing = { engaged: false, steer: 1 };
+function landOn(run, gate) {
+  const l = new Line(run.i, false, undefined, true);
+  l.gate = gate;
+  l.d = l.obstacle.takeoff - l.speed * 0.4;
+  l.begin();
+  advanceTo(l, () => l.meter().amt >= 0);
+  l.load(1.6);
+  l.press(l.obstacle.call);
+  advanceTo(l, () => catchReady(tricks[l.idx], l.t));
+  l.press();
+  assert.equal(l.phase, 'lock');
+  assert.ok(l.needsGrip);
+  assert.equal(l.tilt, 0);
+  while (l.phase === 'lock') {
+    const prev = l.tilt;
+    l.advance(1 / 120, missing, heldFeet);
+    assert.ok(Math.abs(l.tilt - prev) < 0.04, 'Abrupt tilt at landing');
+  }
+  assert.equal(l.phase, 'balance');
+  assert.equal(l.gripLost, 0);
+  assert.ok(l.needsGrip);
+  assert.ok(Math.abs(l.tilt) > 0 && Math.abs(l.tilt) < 0.25);
+  return l;
+}
+for (const run of runs) {
+  for (const [gate, spot] of run.route.entries()) {
+    if (!spot.isLong) continue;
+
+    const missed = landOn(run, gate);
+    missed.advance(0.37, missing, heldFeet);
+    assert.equal(missed.state, 'ride');
+    assert.equal(missed.lean, 0, 'A missing thumb must not steer');
+    missed.advance(0.02, missing, heldFeet);
+    assert.equal(missed.state, 'miss');
+    assert.equal(missed.reason, 'Lost contact');
+    assert.ok(!missed.needsGrip);
+    missed.retry();
+    assert.equal(missed.gripLost, 0);
+
+    const lost = landOn(run, gate);
+    lost.advance(0.3, correction(lost), heldFeet);
+    lost.advance(0.4, undefined, heldFeet);
+    assert.equal(lost.reason, 'Lost contact');
+
+    const still = landOn(run, gate);
+    still.advance(1.8, hold(0.03), heldFeet);
+    assert.equal(still.lean, 0);
+    assert.equal(still.reason, 'Lost balance', 'Holding without correcting must not clear ' + spot.kind);
+
+    const recovered = landOn(run, gate);
+    recovered.advance(0.27, missing, heldFeet);
+    assert.equal(recovered.state, 'ride');
+    assert.ok(recovered.gripLost > 0.25);
+    for (let i = 0; i < 120 && recovered.phase === 'balance' && recovered.state === 'ride'; i++) {
+      recovered.advance(1 / 60, correction(recovered), heldFeet);
+      assert.equal(recovered.gripLost, 0);
+    }
+    assert.equal(recovered.phase, 'release', recovered.reason);
+    assert.ok(!recovered.needsGrip);
+    recovered.advance(0.45, missing);
+    assert.equal(recovered.state, 'ride');
+    assert.equal(recovered.tape.results.length, 1);
+    console.log(run.name, spot.kind, 'grip, drift and recovery passed');
+  }
+}
+
+// The line clock owns travel and regrip. Only a live trick takes the
+// selected rate, including after a retry at the same pop marker.
+for (const run of runs) {
+  for (const load of [0.04, 1.6]) {
+    let previousReady = Infinity,
+      previousWindow = Infinity;
+    for (const rate of [0.1, 0.25, 0.5, 1]) {
+      const l = new Line(run.i, true, undefined, true, rate);
+      advanceTo(l, () => l.meter().active);
+      l.load(load);
+      const call = l.obstacle.call;
+      l.press(call);
+      const launch = l.clock;
+      advanceTo(l, () => catchReady(tricks[call], l.t));
+      const open = l.clock;
+      advanceTo(l, () => l.state === 'miss');
+      const time = open - launch,
+        width = l.clock - open;
+      assert.ok(time < previousReady && width < previousWindow);
+      assert.ok(Math.abs(width - ((catchEnd - gripStart[call]) / rate + run.catchMargin)) < 0.025);
+      if (rate >= 0.5)
+        assert.ok(time < 1.05 && width < 0.64, run.name + ' ' + rate + ' ' + time + ' ' + width);
+      previousReady = time;
+      previousWindow = width;
+      l.retry();
+      assert.equal(l.trickRate, rate);
+    }
+  }
+}

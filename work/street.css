@@ -1,0 +1,1113 @@
+.inRun :is(footer, #tools, #steering, #readout, #paths) {
+  display: none !important;
+}
+.inRun .grade {
+  background:
+    linear-gradient(to bottom, #0c10145c, transparent 20%, transparent 49%, #0b0f1163 70%, #080c10f2 100%),
+    radial-gradient(ellipse at 53% 38%, transparent 40%, #080d124a);
+}
+.inRun[data-scene='ride'] .grade,
+.inRun[data-scene='replay'] .grade {
+  background: linear-gradient(#0c10147a, transparent 25%, transparent 67%, #060b0edb);
+}
+.inRun.clean .grade {
+  opacity: 0.1;
+}
+#runHUD {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#runHUD :is(h1, p) {
+  margin: 0;
+}
+#runHUD .row,
+#lineMenu,
+#runEnd,
+#railRide,
+#tapeControls,
+#switchMove,
+#runScore,
+.rightStats,
+#landings,
+#courses,
+#balKeys,
+#actionPad {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+#streetBase {
+  position: absolute;
+  bottom: max(var(--bottom), 5.6vh);
+  left: var(--pad);
+  right: var(--pad);
+}
+#runHUD h1,
+#award b,
+#totalPoints,
+#courses b,
+#courses span {
+  font:
+    italic 900 clamp(62px, 6.4vw, 125px)/0.94 Barlow,
+    Impact,
+    sans-serif;
+  letter-spacing: -0.016em;
+  text-transform: uppercase;
+  text-shadow: 0 3px 15px #13150e29;
+}
+#runHUD .super {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  color: var(--lime);
+  font-size: clamp(11px, 0.88vw, 16px);
+  margin-bottom: 11px;
+}
+#runHUD .hero h1 {
+  font-size: clamp(74px, 7.6vw, 148px);
+}
+#runHUD .hero p {
+  margin: 15px 0 23px;
+  max-width: 32em;
+  font-size: clamp(14px, 1.1vw, 19px);
+  font-weight: 610;
+  line-height: 1.45;
+  text-shadow: var(--shadow);
+  text-wrap: balance;
+}
+#rank {
+  background: var(--lime);
+  color: var(--ink);
+  padding: 6px 11px;
+  border-radius: 6px;
+}
+#meetNo {
+  color: white;
+  text-shadow: var(--shadow);
+}
+#runHUD .launch {
+  background: var(--lime);
+  color: var(--ink);
+  min-width: 174px;
+  font-size: 16px;
+  font-weight: 820;
+  padding: 0 24px;
+  height: 55px;
+  border-radius: 50px;
+  gap: 12px;
+}
+#runHUD .launch:hover {
+  background: #edff92;
+}
+#runHUD .launch kbd {
+  border-color: #13220b59;
+  font-size: 11px;
+  color: inherit;
+}
+#runHUD .launch svg {
+  width: 17px;
+}
+#runHUD .minor,
+#bestFilm {
+  background: #1b201e70;
+  backdrop-filter: blur(16px);
+  border-radius: 44px;
+  border: 1px solid #ffffff3b;
+  min-height: 44px;
+  padding: 10px 18px;
+  white-space: nowrap;
+}
+#runHUD .minor:hover,
+#bestFilm:hover,
+#runHUD .circle:hover {
+  background: #ffffff31;
+}
+#runHUD .minor svg,
+#bestFilm svg {
+  width: 16px;
+}
+#bestFilm {
+  min-height: 28px;
+  border: none;
+  padding: 3px 0;
+  font-size: 12px;
+  font-weight: 680;
+  color: var(--lime);
+  background: none;
+}
+#lineMenu,
+#runEnd,
+#railRide {
+  align-items: flex-end;
+  justify-content: space-between;
+}
+#routes {
+  width: clamp(410px, 39vw, 780px);
+}
+#routes > .row {
+  justify-content: space-between;
+  min-height: 30px;
+  margin-bottom: 9px;
+}
+#courses {
+  gap: clamp(8px, 0.85vw, 18px);
+}
+#courses button {
+  flex: 1;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 15px;
+  background:
+    linear-gradient(130deg, #0005, transparent 43%),
+    linear-gradient(0deg, #091112f5, transparent 80%),
+    var(--card) center/cover;
+  aspect-ratio: 1.28;
+  box-shadow:
+    inset 0 0 0 1px #ffffff45,
+    0 4px 14px #0002;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: clamp(12px, 1.05vw, 23px);
+  transition: transform 0.17s;
+}
+#courses button[aria-pressed='true'] {
+  box-shadow:
+    inset 0 0 0 2.5px var(--lime),
+    0 4px 20px #0d141439;
+}
+#courses button:hover {
+  transform: translateY(-4px);
+}
+#courses button[aria-pressed='true'] b {
+  color: var(--lime);
+}
+#courses b {
+  position: absolute;
+  font-size: clamp(22px, 1.78vw, 36px);
+  top: 12%;
+  left: 9%;
+}
+#courses span {
+  font-size: clamp(19px, 1.62vw, 31px);
+  white-space: nowrap;
+  line-height: 1.09;
+}
+#courses small {
+  font-size: clamp(10px, 0.78vw, 15px);
+  letter-spacing: 0.025em;
+  color: #fff;
+  font-weight: 610;
+}
+#runScore {
+  position: absolute;
+  top: clamp(86px, 12vh, 135px);
+  left: var(--pad);
+  right: var(--pad);
+  justify-content: space-between;
+  align-items: flex-start;
+  text-shadow: var(--shadow);
+}
+#runTag {
+  display: block;
+  color: var(--lime);
+  margin-bottom: 4px;
+  font-size: 11px;
+}
+#totalPoints {
+  font-size: clamp(42px, 4.5vw, 90px);
+  text-shadow: var(--shadow);
+}
+#combo {
+  font-weight: 860;
+  color: var(--lime);
+  font-style: italic;
+  font-size: 24px;
+  margin-left: 10px;
+}
+.rightStats {
+  flex-direction: row-reverse;
+}
+#landings {
+  gap: 6px;
+  transform: skewX(-18deg);
+}
+#landings b {
+  width: clamp(13px, 1.55vw, 33px);
+  height: 9px;
+  border-radius: 1px;
+  background: #0f130f73;
+  border: 1px solid #ffffff76;
+  box-shadow: 0 1px 6px #0002;
+}
+#landings .lit {
+  background: var(--lime);
+  border-color: var(--lime);
+}
+#landings .current {
+  background: white;
+}
+#objective {
+  color: var(--lime);
+  margin-bottom: 8px;
+  text-shadow: var(--shadow);
+}
+#railRide h1,
+#replayPanel h1 {
+  font-size: clamp(43px, 4.95vw, 88px);
+}
+#switchMove {
+  height: 33px;
+  margin-top: 13px;
+  gap: 11px;
+  justify-content: flex-start;
+  font-size: 13px;
+  font-weight: 680;
+}
+#switchMove .circle {
+  min-width: 32px;
+  height: 32px;
+}
+#runHUD #actionPad {
+  gap: 22px;
+  width: 53%;
+  max-width: 850px;
+}
+#timing {
+  flex: 1;
+  min-width: 0;
+}
+#timing .row {
+  justify-content: space-between;
+  gap: 6px;
+}
+#runHint {
+  font-size: clamp(15px, 1.25vw, 32px);
+  letter-spacing: -0.015em;
+}
+#measure {
+  font-size: 13px;
+  color: white;
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+}
+#gauge {
+  margin: 16px 0 9px;
+  position: relative;
+  height: 10px;
+  background: #ffffff52;
+  border-radius: 12px;
+}
+#gauge div {
+  position: absolute;
+  left: var(--from);
+  width: var(--span);
+  background: var(--lime);
+  height: 100%;
+  border-radius: 12px;
+  box-shadow: 0 0 21px #dfff464a;
+}
+#gauge i,
+#gauge b {
+  position: absolute;
+  left: var(--at);
+  height: 28px;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 6px;
+  background: white;
+  box-shadow:
+    0 0 0 2px #101a1244,
+    0 0 11px #17201877;
+  border-radius: 12px;
+}
+#gauge b {
+  left: var(--middle);
+  width: 2px;
+  height: 10px;
+  box-shadow: none;
+  background: #19211099;
+}
+#runHUD #hit {
+  min-width: 163px;
+  background: #161916a6;
+  color: #fff;
+  box-shadow: inset 0 0 0 1px #fff6;
+}
+#runHUD #hit.hot {
+  background: var(--lime);
+  color: #151915;
+  box-shadow: 0 0 22px #deff4244;
+  transform: scale(1.055);
+}
+#runHUD #hit:disabled {
+  opacity: 0.86;
+}
+#runHUD #hit:not(.hot) kbd {
+  border-color: #fff6;
+}
+#balKeys button {
+  border-radius: 32px;
+  min-width: 71px;
+  height: 57px;
+  background: var(--lime);
+  color: var(--ink);
+}
+/* Leave the board itself clear for the two thumbs. */
+#runHUD.thumbRide :is(#hit, #switchMove, kbd, #balKeys) {
+  display: none !important;
+}
+#runHUD.thumbRide #runHint {
+  font-size: clamp(13px, 1.7vw, 19px);
+  line-height: 1.16;
+  text-shadow: var(--shadow);
+}
+#runHUD.thumbRide #measure {
+  flex-shrink: 0;
+}
+#runHUD.thumbRide #timing .row {
+  gap: 5px;
+}
+#runHUD.thumbRide #gauge {
+  height: 7px;
+  margin-top: 12px;
+}
+#runHUD.thumbRide #gauge i {
+  height: 22px;
+}
+@media (max-height: 480px) {
+  #runHUD.thumbRide #railRide {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 12px;
+  }
+  #runHUD.thumbRide #actionPad {
+    width: 56%;
+  }
+  #runHUD.thumbRide #trickCall {
+    max-width: 41%;
+  }
+  #runHUD.thumbRide #lineTrick {
+    font-size: clamp(21px, 4.3vw, 32px);
+  }
+  #runHUD.thumbRide #objective {
+    font-size: 9px;
+  }
+  #runHUD.thumbRide #streetIntro {
+    max-width: 28em;
+  }
+}
+#spotPin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(-50%, -100%);
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  opacity: 0.96;
+}
+#spotPin.below {
+  transform: translate(-50%, 0);
+}
+#spotPin.below i {
+  order: -1;
+}
+#spotPin.below i:after {
+  top: -4px;
+}
+#pinLabel {
+  white-space: nowrap;
+  padding: 8px 13px;
+  border-radius: 7px;
+  background: #151a18ee;
+  color: var(--lime);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  font-weight: 860;
+}
+#spotPin i {
+  width: 2px;
+  height: 32px;
+  background: var(--lime);
+  position: relative;
+}
+#spotPin i:after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 8px;
+  height: 8px;
+  background: var(--lime);
+  border-radius: 50%;
+  box-shadow: 0 0 0 5px #ddff4752;
+}
+#award {
+  position: absolute;
+  top: 27%;
+  left: 50%;
+  text-align: center;
+  transform: translateX(-50%);
+  text-shadow: var(--shadow);
+  animation: award 0.33s cubic-bezier(0.17, 0.9, 0.18, 1.3);
+}
+#award b {
+  font-size: clamp(52px, 5.4vw, 95px);
+  color: var(--lime);
+  text-shadow: 0 1px 12px #0e161657;
+}
+#award span {
+  display: block;
+  font-size: 17px;
+  font-weight: 800;
+  margin-top: 6px;
+}
+@keyframes award {
+  from {
+    transform: translateX(-50%) scale(1.27) rotate(-5deg);
+    opacity: 0;
+  }
+}
+#splits {
+  min-width: min(37vw, 610px);
+  border-radius: 19px;
+  overflow: hidden;
+  background: #0e1516a8;
+  backdrop-filter: blur(17px);
+}
+#splits:empty {
+  display: none;
+}
+#splits button {
+  width: 100%;
+  gap: 14px;
+  padding: 14px 19px;
+  border-bottom: 1px solid #ffffff26;
+}
+#splits button:hover {
+  background: #ffffff19;
+}
+#splits b {
+  margin-right: auto;
+}
+#splits span {
+  color: var(--lime);
+}
+#splits svg {
+  width: 15px;
+}
+#replayPanel > .row {
+  justify-content: space-between;
+}
+#filmDetail {
+  font-weight: 680;
+  font-size: 14px;
+  margin-top: 10px;
+}
+#tapeControls {
+  margin-top: 22px;
+  gap: 20px;
+}
+#filmSeek {
+  position: relative;
+  height: 38px;
+  flex: 1;
+}
+#stamp {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 750;
+}
+#tape {
+  width: 100%;
+  height: 28px;
+  margin: 4px 0;
+  accent-color: var(--lime);
+  cursor: ew-resize;
+}
+#instants button {
+  position: absolute;
+  top: 26px;
+  padding: 4px 6px;
+  transform: translateX(-50%);
+  color: var(--lime);
+  font-size: 12px;
+}
+#runHUD :is(button, input) {
+  touch-action: manipulation;
+}
+#trickList {
+  max-height: calc(100vh - 338px);
+  overflow: auto;
+}
+#choose.long {
+  font-size: clamp(36px, 4.3vw, 80px);
+}
+@media (max-width: 1100px) {
+  .tools {
+    gap: 6px;
+  }
+  .location,
+  #help span {
+    display: none;
+  }
+  #help {
+    padding: 0;
+  }
+  #routes {
+    width: 39vw;
+    min-width: 365px;
+  }
+  #courses button {
+    padding: 10px;
+    aspect-ratio: 1;
+  }
+  #courses span {
+    font-size: 17px;
+  }
+  #runHUD .hero h1 {
+    font-size: clamp(63px, 7.9vw, 89px);
+  }
+  #runHUD .hero p {
+    font-size: 14px;
+    max-width: 28em;
+  }
+  #runHUD #actionPad {
+    gap: 15px;
+  }
+  #runHUD #hit {
+    min-width: 138px;
+    padding: 0 18px;
+  }
+}
+@media (max-width: 855px) {
+  #full {
+    display: none;
+  }
+  #brand > svg {
+    width: 82px;
+  }
+  #trickCall {
+    max-width: 39%;
+  }
+  #runHUD .hero p {
+    max-width: 23em;
+  }
+  #runHUD .launch {
+    min-width: 140px;
+    height: 47px;
+    font-size: 14px;
+    padding: 0 17px;
+  }
+  #runHUD .launch kbd {
+    display: none;
+  }
+  #runHUD .minor {
+    font-size: 13px;
+    min-height: 39px;
+    padding: 8px 13px;
+  }
+  #runHUD #actionPad {
+    width: 56%;
+    gap: 14px;
+  }
+  #runHUD #hit {
+    min-width: 94px;
+  }
+  #runHUD #lineTrick {
+    font-size: 37px;
+  }
+  #measure {
+    font-size: 11px;
+  }
+  #courses button {
+    padding: 9px;
+  }
+  #routes {
+    min-width: 335px;
+  }
+  #trickList {
+    max-height: calc(100vh - 280px);
+  }
+}
+@media (max-width: 730px) {
+  #brand > svg {
+    width: 68px;
+  }
+  #runHUD .hero p {
+    margin: 9px 0 16px;
+  }
+  #runHUD .hero h1 {
+    font-size: 53px;
+  }
+  #runHUD .super {
+    font-size: 10px;
+    gap: 9px;
+    margin-bottom: 8px;
+  }
+  #meetNo {
+    letter-spacing: 0.06em;
+  }
+  #runHUD .row {
+    gap: 8px;
+  }
+  #routes {
+    min-width: 288px;
+  }
+  #courses button {
+    padding: 7px;
+    aspect-ratio: 0.84;
+  }
+  #courses span {
+    font-size: 15px;
+  }
+  #courses b {
+    font-size: 19px;
+  }
+  #runHUD .minor {
+    padding: 7px 10px;
+  }
+  #runHUD #hit {
+    min-width: 78px;
+  }
+  #railRide h1 {
+    font-size: 32px;
+  }
+  #runScore {
+    top: 74px;
+  }
+  #splits button {
+    gap: 6px;
+    padding: 12px;
+    font-size: 12px;
+  }
+  #splits svg {
+    display: none;
+  }
+  #choose.long {
+    font-size: 32px;
+  }
+}
+@media (max-width: 618px) {
+  header {
+    justify-content: space-between;
+  }
+  #brand {
+    display: none;
+  }
+  #sound {
+    display: flex;
+  }
+  #lineMenu,
+  #railRide,
+  #runEnd {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 24px;
+  }
+  #routes {
+    width: auto;
+    min-width: 0;
+  }
+  #routes > .row {
+    min-height: 16px;
+    margin-bottom: 6px;
+  }
+  #courses button {
+    aspect-ratio: 1.35;
+    min-height: 77px;
+  }
+  #courses b {
+    font-size: 16px;
+    top: 8%;
+  }
+  #courses span {
+    font-size: 16px;
+  }
+  #runHUD .hero p {
+    font-size: 13px;
+  }
+  #runHUD .hero h1 {
+    font-size: clamp(45px, 12.8vw, 80px);
+  }
+  #runHUD .micro {
+    font-size: 10px;
+  }
+  #streetBase {
+    bottom: max(24px, env(safe-area-inset-bottom));
+  }
+  #runHUD #actionPad,
+  #trickCall {
+    width: 100%;
+    max-width: 100%;
+  }
+  #trickCall {
+    position: relative;
+  }
+  #switchMove {
+    margin-top: 9px;
+    font-size: 12px;
+    height: 28px;
+  }
+  #runHUD #lineTrick {
+    font-size: 37px;
+  }
+  #balKeys button {
+    font-size: 13px;
+    min-width: 42px;
+    height: 45px;
+    gap: 2px;
+  }
+  #runHUD #hit {
+    min-width: 93px;
+  }
+  #objective {
+    margin-bottom: 4px;
+  }
+  #railRide {
+    gap: 13px;
+  }
+  #runHUD .hero .row {
+    flex-wrap: wrap;
+  }
+  .inRun .grade {
+    background: linear-gradient(#12181d6e, transparent 30%, #080c0f5a 47%, #070a0eeb 78%);
+  }
+  #runScore {
+    top: 73px;
+  }
+  #totalPoints {
+    font-size: 40px;
+  }
+  #combo {
+    font-size: 18px;
+  }
+  .rightStats {
+    gap: 11px;
+  }
+  #gauge {
+    margin: 11px 0 8px;
+  }
+  #filmMove {
+    font-size: 36px !important;
+  }
+  #filmDetail {
+    font-size: 12px;
+  }
+  #stamp {
+    display: none;
+  }
+  #tapeControls {
+    gap: 10px;
+    margin-top: 15px;
+  }
+  #replayPanel > .row {
+    align-items: flex-start;
+  }
+  #replayPOV i {
+    display: none;
+  }
+  #splits {
+    order: -1;
+  }
+  #splits button {
+    padding: 8px 12px;
+  }
+  #endTitle {
+    font-size: 46px !important;
+  }
+  #choose.long {
+    font-size: clamp(22px, 6.9vw, 34px);
+  }
+  #trickList {
+    max-height: calc(100vh - 303px);
+  }
+}
+@media (max-width: 400px) {
+  #sound {
+    display: none;
+  }
+  #runHUD .hero .row {
+    gap: 5px;
+  }
+  #runHUD .minor {
+    padding: 7px 9px;
+  }
+  #courses button {
+    border-radius: 10px;
+  }
+  #courses span {
+    font-size: 14px;
+  }
+  #runHUD .launch {
+    min-width: 103px;
+    padding: 0 15px;
+    gap: 7px;
+  }
+  #runHUD .hero p {
+    font-size: 12px;
+  }
+}
+@media (max-height: 540px) {
+  #streetBase {
+    bottom: 16px;
+  }
+  #runScore {
+    top: 63px;
+  }
+  #runHUD .super {
+    margin-bottom: 6px;
+  }
+  #runHUD .hero h1 {
+    font-size: 45px;
+  }
+  #runHUD .hero p {
+    font-size: 12px;
+    margin: 7px 0 12px;
+  }
+  #runHUD .launch {
+    height: 40px;
+  }
+  #routes {
+    min-width: 300px;
+  }
+  #courses button {
+    aspect-ratio: 1.3;
+  }
+  #courses span {
+    font-size: 15px;
+  }
+  #courses b {
+    font-size: 17px;
+  }
+  #runHUD #lineTrick {
+    font-size: 34px;
+  }
+  #award {
+    top: 22%;
+  }
+  #award b {
+    font-size: 42px;
+  }
+  #splits button {
+    padding: 8px 12px;
+  }
+  #runHUD #actionPad {
+    gap: 10px;
+  }
+  #trickList {
+    max-height: calc(100vh - 170px);
+    min-width: 193px;
+  }
+  #trickList button {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  #switchMove {
+    margin-top: 7px;
+  }
+  #runTag {
+    display: none;
+  }
+  #totalPoints {
+    font-size: 31px;
+  }
+  #filmDetail {
+    margin-top: 4px;
+  }
+}
+.drawing #eye,
+.drawing .transport {
+  display: none !important;
+}
+.drawing #ride {
+  cursor: crosshair;
+}
+.drawing #tools {
+  top: 45%;
+}
+#trackInstructions {
+  position: absolute;
+  top: clamp(92px, 12vh, 160px);
+  left: var(--pad);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: #0a1015b8;
+  border: 1px solid #ffffff2e;
+  backdrop-filter: blur(16px);
+  border-radius: 18px;
+  padding: 15px 18px;
+}
+#traceVerb {
+  color: var(--lime);
+}
+#trackInstructions b,
+#trackInstructions small {
+  display: block;
+  margin-top: 5px;
+  font-size: 14px;
+}
+#trackInstructions small {
+  font-size: 12px;
+  word-spacing: 3px;
+  color: #eff2f5c7;
+  font-variant-numeric: tabular-nums;
+}
+#traceAgain {
+  height: 36px;
+  padding: 0 14px;
+  background: #fff2;
+  font-size: 12px;
+}
+#traceAgain:hover {
+  background: #fff4;
+}
+.drawing .info {
+  margin-bottom: 0;
+}
+.drawing #trickList {
+  max-height: calc(100vh - 260px);
+}
+@media (max-width: 730px), (max-height: 540px) {
+  #trackInstructions {
+    top: 64px;
+    padding: 10px 12px;
+    border-radius: 13px;
+  }
+  #trackInstructions b {
+    font-size: 11px;
+  }
+  #trackInstructions small,
+  #traceVerb {
+    font-size: 10px;
+  }
+  #traceAgain {
+    height: 30px;
+    width: auto;
+  }
+  #tools {
+    gap: 11px;
+  }
+}
+@media (max-height: 540px) {
+  #tools {
+    top: 47%;
+  }
+  .drawing #trickList {
+    max-height: calc(100vh - 144px);
+  }
+  #trackInstructions {
+    top: 62px;
+    padding: 7px 10px;
+    gap: 8px;
+  }
+  .drawing #tracePrompt {
+    max-width: 155px;
+  }
+}
+#visuals {
+  width: min(286px, calc(100vw - 38px));
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+#skies button:nth-child(4) i {
+  background: linear-gradient(#0a133a, #39739a 60%, #e19350 61%, #12344b 78%, #437692);
+}
+#prints {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-bottom: 17px;
+}
+#prints button {
+  background: #ffffff0c;
+  padding: 6px 10px;
+  min-width: 0;
+}
+#prints canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+#prints button:hover {
+  background: #ffffff22;
+}
+#prints button.active {
+  box-shadow: inset 0 0 0 1.5px var(--lime);
+  background: #ffffff14;
+}
+@media (max-height: 600px) {
+  #skies {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+  }
+  #skies button {
+    font-size: 12px;
+    gap: 6px;
+    padding: 6px;
+  }
+  #skies button i {
+    width: 21px;
+    height: 15px;
+  }
+  #skies,
+  #prints {
+    margin-bottom: 9px;
+  }
+}
+
+@media (max-width: 360px), (max-height: 480px) {
+  #runHUD.thumbRide #lineMenu .hero .row {
+    gap: 5px;
+  }
+  #runHUD.thumbRide #lineMenu .launch {
+    min-width: 100px;
+    padding-inline: 11px;
+    gap: 6px;
+  }
+  #runHUD.thumbRide #lineMenu #runStance {
+    padding-inline: 9px;
+    gap: 5px;
+  }
+}
+
+/* Keep the line name and instructions above the route controls
+   on small phones rotated sideways. */
+@media (min-width: 530px) and (max-width: 660px) and (max-height: 490px) {
+  #runHUD.thumbRide #lineMenu {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 10px;
+  }
+  #runHUD.thumbRide #lineMenu .hero {
+    min-width: 265px;
+  }
+  #runHUD.thumbRide #routes {
+    width: 46%;
+    min-width: 0;
+  }
+  #runHUD.thumbRide #courses {
+    gap: 4px;
+  }
+  #runHUD.thumbRide #courses button {
+    aspect-ratio: 0.77;
+    min-width: 0;
+    padding: 6px;
+  }
+  #runHUD.thumbRide #courses span {
+    font-size: 13px;
+    white-space: normal;
+  }
+  #runHUD.thumbRide #routes .micro {
+    letter-spacing: 0.06em;
+  }
+}

@@ -1,0 +1,30 @@
+.DS_Store
+node_modules/
+.env
+.env.*
+*.log
+__pycache__/
+
+# Local working files and release archives
+/work/diary.md
+/work/hourly/
+/work/.graphics-running/
+/work/verify-source-*/
+/outputs/*.zip
+
+# Screenshots produced by the browser tests
+/work/after*.jpg
+/work/gesture-*.jpg
+/work/mobile-guide.jpg
+/work/street-*.jpg
+/work/touch-*.jpg
+/work/trace-*.jpg
+/work/v2-*.png
+/work/win.jpg
+
+# Inputs and intermediate images for the optional sky converter
+/work/day.hdr
+/work/dusk.hdr
+/work/sunset.hdr
+/work/sky-*.png
+/work/*-thumb.jpg

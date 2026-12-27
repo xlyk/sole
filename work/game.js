@@ -1,0 +1,1325 @@
+import { boardControls, touchDevice, moveHint } from './thumbs.js';
+import { artPreview } from './deck.js';
+import { tracer } from './trace.js';
+import { streetController } from './street.js';
+import * as T from 'three';
+import { createView } from './view.js';
+import {
+  tricks,
+  times,
+  END,
+  pose,
+  clamp,
+  smooth,
+  mix,
+  catchReady,
+  catchGrade,
+  catchEnd,
+  liveTrickRate,
+} from './motion.js';
+import { icon } from './icons.js';
+import { enable, sound, rolling } from './audio.js';
+const $ = (id) => document.getElementById(id),
+  el = (id, tag) => $(id).querySelector(tag);
+const show = (id, y = true) => $(id).toggleAttribute('hidden', !y);
+const set = (id, txt) => {
+  if ($(id).textContent !== String(txt)) $(id).textContent = txt;
+};
+const press = (id, y) => $(id).setAttribute('aria-pressed', y);
+const keys = new Set(),
+  rates = [0.1, 0.25, 0.5, 1];
+const state = {
+  idx: 0,
+  style: 0,
+  quality: 0,
+  fisheye: false,
+  t: 0,
+  goofy: false,
+  push: 0,
+  settle: 0,
+  miss: false,
+  dist: 0,
+  heading: 0,
+  x: 8,
+  z: 0,
+  steer: 0,
+  idle: 0,
+  look: 0,
+  yaw: 0,
+  zoom: 1,
+  reverse: false,
+};
+const s = state;
+document.body.classList.toggle('touch', touchDevice);
+let called = null,
+  study = false;
+function watch(enabled) {
+  study = enabled;
+  document.body.classList.toggle('study', enabled);
+  show('rideAgain', enabled && touchDevice);
+}
+let view,
+  rate = touchDevice ? 0.5 : 0.25,
+  playing = false,
+  loop = false,
+  challenge = false,
+  guides = false,
+  fx = true;
+let score = 0,
+  line = 0,
+  record = 0,
+  grade = '',
+  result = '',
+  roundDone = false;
+let look = 0,
+  turn = 0,
+  zoom = 1,
+  v = 0,
+  wait = 0,
+  phase = -1,
+  callout,
+  drag;
+let prevTime = 0,
+  lastPath = '';
+let pathData = [],
+  stroke = null,
+  swipe = null;
+const pad = (n) => ('0' + n).slice(-2);
+const active = () => tricks[s.idx];
+const label = (id, text) => {
+  let node = el(id, 'span');
+  if (node.textContent !== text) node.textContent = text;
+};
+function say(text, duration = 1500) {
+  clearTimeout(callout);
+  set('toast', text);
+  show('toast');
+  callout = setTimeout(() => show('toast', false), duration);
+}
+function closePops(except) {
+  if (except !== 'visuals') $('graphics').setAttribute('aria-expanded', 'false');
+  for (const id of ['trickList', 'visuals']) if (id !== except) show(id, false);
+}
+function menu(id) {
+  const open = $(id).hidden;
+  closePops();
+  show(id, open);
+  if (id === 'visuals') $('graphics').setAttribute('aria-expanded', open);
+}
+function command(id, fn) {
+  $(id).addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    fn();
+  });
+}
+function playButton(title, glyph) {
+  if ($('play').dataset.what === title) return;
+  $('play').dataset.what = title;
+  label('play', title);
+  icon(el('play', 'i'), glyph);
+}
+if (touchDevice) {
+  el('help', 'i').dataset.icon = 'help';
+  $('help').title = 'Two-thumb controls';
+}
+const icons = document.querySelectorAll('[data-icon]');
+for (const node of icons) icon(node, node.dataset.icon);
+function makeMenu(id, items, onSelect) {
+  items.forEach((name, i) => {
+    const b = document.createElement('button');
+    b.textContent = name;
+    const key = document.createElement('kbd');
+    key.textContent = i + 1;
+    if (id === 'trickList') b.append(key);
+    b.onclick = () => {
+      onSelect(i);
+      closePops();
+    };
+    $(id).append(b);
+  });
+}
+makeMenu(
+  'trickList',
+  tricks.map((tr) => tr.name),
+  (i) => select(i),
+);
+makeMenu(
+  'rates',
+  rates.map((x) => x + '×'),
+  (i) => speed(rates[i]),
+);
+const prints = ['Original', 'Breakwater', 'Wild Lot', 'Free Flight'];
+for (const [i, name] of prints.entries()) {
+  const b = document.createElement('button');
+  b.title = name;
+  b.setAttribute('aria-label', name);
+  b.append(artPreview(i));
+  $('prints').append(b);
+}
+function visualSetting(id, index) {
+  if (id === 'prints') set('printName', 'Deck  /  ' + prints[index]);
+  const key = id === 'prints' ? 'art' : id === 'skies' ? 'style' : 'quality';
+  s[key] = index;
+  [...$(id).children].forEach((b, i) => {
+    b.classList.toggle('active', i === index);
+    b.setAttribute('aria-pressed', i === index);
+  });
+  try {
+    localStorage.setItem('sole-pier07-' + key, String(index));
+  } catch {}
+}
+for (const id of ['skies', 'detail', 'prints']) {
+  const key = id === 'prints' ? 'art' : id === 'skies' ? 'style' : 'quality';
+  let selected = id === 'prints' ? 1 : 0;
+  try {
+    const n = Number(localStorage.getItem('sole-pier07-' + key) ?? selected);
+    if (Number.isInteger(n) && n >= 0 && n < $(id).children.length) selected = n;
+  } catch {}
+  visualSetting(id, selected);
+  [...$(id).children].forEach((b, i) => {
+    b.onclick = () => {
+      visualSetting(id, i);
+      b.blur();
+    };
+  });
+}
+let inRun = false,
+  practiceSnapshot = null,
+  drawMode = false,
+  pencil;
+const lensKey = 'sole-pier07-fisheye';
+try {
+  s.fisheye = localStorage.getItem(lensKey) === '1';
+} catch {}
+press('fisheye', s.fisheye);
+function toggleFisheye() {
+  s.fisheye = !s.fisheye;
+  press('fisheye', s.fisheye);
+  try {
+    localStorage.setItem(lensKey, s.fisheye ? '1' : '0');
+  } catch {}
+  // Trace samples the shoe's screen position in advance. Refresh it for the new lens.
+  if (drawMode) pencil.reset();
+  else if (s.fisheye) {
+    // A raised gaze disables thumb input. Street controls its own gaze.
+    const camera = inRun ? practiceSnapshot : s;
+    look = turn = camera.look = camera.yaw = 0;
+    zoom = camera.zoom = 1;
+  }
+}
+function drawFoot() {
+  if (challenge || inRun || !pencil || thumbs.active() || called !== null) return;
+  if (!drawMode && guides) toggleGuides();
+  if (loop) toggleLoop();
+  reset();
+  v = 0;
+  s.steer = 0;
+  keys.clear();
+  drawMode = !drawMode;
+  look = turn = s.yaw = s.look = 0;
+  zoom = s.zoom = drawMode ? 0.86 : 1;
+  if (drawMode) s.idle = 0;
+  document.body.classList.toggle('drawing', drawMode);
+  document.body.classList.remove('street');
+  label('eye', 'Look up');
+  press('drawFoot', drawMode);
+  show('trackInstructions', drawMode);
+  show('paths', drawMode);
+  show('toast', false);
+  pencil.reset();
+  hud();
+}
+const race = streetController({ s, keys, visualSetting, closePops, trickRate: () => rate });
+const thumbs = boardControls(s, {
+  phase() {
+    if (inRun) return race.boardPhase();
+    if (drawMode || study || s.push || s.look > 0.14 || (guides && touchDevice)) return '';
+    if (playing && s.caughtAt === Infinity && !result) return 'air';
+    if (!playing && !roundDone && (s.t === 0 || thumbs.active())) return 'setup';
+    return '';
+  },
+  street: () => inRun,
+  prepare() {
+    drag = null;
+    show('toast', false);
+    if (inRun) return;
+    if (guides) toggleGuides();
+    document.body.classList.add('live');
+    hud();
+  },
+  load(amount) {
+    if (inRun) return race.load(amount);
+    if (playing) return;
+    s.t = 0.226 * amount;
+    document.body.classList.toggle('live', amount > 0);
+    phase = -1;
+    hud();
+  },
+  launch(index) {
+    if (inRun) return race.launch(index);
+    called = s.idx;
+    s.idx = index;
+    begin(true);
+    refresh();
+  },
+  plant: () => sound('plant'),
+  catchBoard(placement) {
+    if (inRun) return race.catchBoard(placement);
+    catchNow(placement);
+    return !s.miss;
+  },
+  hint: (msg) => {
+    if (!inRun) say(msg, 1200);
+  },
+});
+function enterStreet() {
+  if (inRun) return;
+  if (drawMode) drawFoot();
+  closePops();
+  if (challenge) mode(false);
+  if (loop) toggleLoop();
+  if (guides) toggleGuides();
+  reset();
+  keys.clear();
+  v = 0;
+  practiceSnapshot = { ...s };
+  inRun = true;
+  document.body.classList.remove('street');
+  race.enter();
+}
+function leaveStreet() {
+  if (!inRun) return;
+  thumbs.cancel();
+  inRun = false;
+  race.leave();
+  const { style, quality, goofy, art, fisheye } = s;
+  Object.assign(s, practiceSnapshot, { style, quality, goofy, art, fisheye, line: null });
+  refresh();
+}
+let saving = false;
+async function photo() {
+  if (!view || saving) return;
+  saving = true;
+  closePops();
+  try {
+    const filename =
+      'SOLE-' + active().name.replaceAll(' ', '-') + '-' + String(Math.round(s.t * 1000)) + 'ms.png';
+    const blob = await view.photo(s);
+    if (!blob) throw new Error('Image could not be encoded.');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  } catch (e) {
+    say('Unable to save photo on this device.');
+  } finally {
+    saving = false;
+  }
+}
+function speed(n) {
+  if ((challenge || called !== null) && playing) return;
+  rate = n;
+  [...$('rates').children].forEach((b, i) => {
+    b.classList.toggle('active', n === rates[i]);
+    b.setAttribute('aria-pressed', n === rates[i]);
+  });
+}
+function stages() {
+  const tr = active();
+  const names = [
+    'Setup',
+    'Load',
+    'Pop',
+    tr.move,
+    tr.roll ? 'Flip' : tr.spin ? 'Spin' : 'Level',
+    'Catch',
+    'Land',
+  ];
+  const anchors = [0, 0.223, 0.384, 0.481, 0.638, 0.817, 1.014];
+  $('markers').replaceChildren();
+  $('labels').replaceChildren();
+  // Each phase button freezes a representative pose.
+  for (let i = 0; i < names.length; i++) {
+    const p = (anchors[i] * 100) / END;
+    const m = document.createElement('b');
+    m.style.left = p + '%';
+    $('markers').append(m);
+    const btn = document.createElement('button');
+    btn.textContent = names[i];
+    btn.style.left = p + '%';
+    btn.onclick = () => {
+      seek(anchors[i]);
+      btn.blur();
+    };
+    $('labels').append(btn);
+  }
+}
+function select(n) {
+  if (challenge || called !== null) return;
+  if (drawMode) pencil.reset();
+  reset();
+  s.idx = (n + tricks.length) % tricks.length;
+  refresh();
+}
+function refresh() {
+  set('name', active().name);
+  set('trickCount', challenge ? '/ 05' : '/ 08');
+  $('choose').classList.toggle('long', active().name.length > 12);
+  set('counter', pad(challenge ? Math.min(line + 1, 5) : s.idx + 1));
+  phase = -1;
+  $('stance').firstChild.nodeValue = s.goofy ? 'Goofy' : 'Regular';
+  [...$('trickList').children].forEach((b, i) => b.classList.toggle('active', s.idx === i));
+  stages();
+  hud();
+}
+const numberFormat = new Intl.NumberFormat('en-US');
+let shownLine = -1, shownRecord = -1, shownScore = -1;
+function challengeScore() {
+  if (score !== shownScore) {
+    set('points', numberFormat.format(score) + ' pts');
+    if (score > shownScore && shownScore >= 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+      $('points').animate([{ transform:'scale(1.16)', color:'#ddff47' }, { transform:'none', color:'white' }],
+        { duration: 290, easing:'ease-out' });
+    shownScore = score;
+  }
+  if (shownLine !== line) {
+    set('goal', line >= 5 ? 'Line complete' : line + ' of 5 landed');
+    shownLine = line;
+    [...$('chain').children].forEach((pip, i) => pip.classList.toggle('lit', i < line));
+  }
+  if (shownRecord !== record) {
+    set('streak', '  ·  Best ' + numberFormat.format(record));
+    shownRecord = record;
+  }
+}
+function hud() {
+  const i = times.findLastIndex((time) => time <= s.t);
+  const tr = active();
+  if (i !== phase) {
+    phase = i;
+    let txt = tr.tips[i]
+      .replaceAll('{front}', s.goofy ? 'right' : 'left')
+      .replaceAll('{back}', s.goofy ? 'left' : 'right');
+    set('tip', txt);
+    set('phase', $('labels').children[i].textContent);
+    [...$('labels').children].forEach((e, n) => e.classList.toggle('on', i === n));
+    [...$('markers').children].forEach((e, n) => e.classList.toggle('on', n <= i));
+  }
+  if (!challenge && !drawMode && (!touchDevice || study))
+    $('timeline').style.setProperty('--at', (s.t / END) * 100 + '%');
+  const milliseconds = Math.round(s.t * 1000);
+  if ($('seek').valueAsNumber !== milliseconds) $('seek').value = milliseconds;
+  if (challenge) challengeScore();
+  const live = called !== null;
+  if (challenge || live || (touchDevice && !drawMode && !study)) {
+    const failed = s.miss || (challenge && live && called !== s.idx);
+    if (roundDone || (playing && result)) {
+      set('phase', result);
+      const advice = s.miss
+        ? result === 'Too early'
+          ? 'Wait for the grip to come all the way around.'
+          : touchDevice
+            ? 'Lift after takeoff. Press both halves of the grip together.'
+            : 'Press Space when the grip lights up.'
+        : failed
+          ? 'The call was ' + tricks[called].name + '. ' + moveHint(tricks[called]) + '.'
+          : grade === 'Sketchy' || grade === 'Solid'
+            ? 'Bring each thumb closer to its bolts for a cleaner catch.'
+            : line === 5
+              ? 'Five landed in a row.'
+              : challenge && roundDone
+                ? 'Next up, ' + tricks[(s.idx + 1) % tricks.length].name.toLowerCase() + '.'
+                : 'Feet over the bolts. Soften your knees as you land.';
+      set('tip', advice);
+      playButton(
+        roundDone ? (failed ? 'Retry' : line === 5 ? 'New line' : 'Next') : 'Landing',
+        roundDone ? 'replay' : 'check',
+      );
+    } else if (playing) {
+      set('phase', live ? (catchReady(tr, s.t) ? 'Catch' : 'Lift both thumbs') : 'Watch the grip');
+      set(
+        'tip',
+        live
+          ? 'One thumb on each half. Aim for the bolts.'
+          : 'Press Space when the grip faces up and the edges light up.',
+      );
+      playButton('Catch', 'target');
+    } else {
+      set('phase', touchDevice ? (thumbs.active() ? 'Load' : 'Two thumbs') : 'Catch challenge');
+      set('tip', touchDevice
+        ? moveHint(tr) + '. Catch one thumb on each half.'
+        : 'Pop with Space. Tap Space when the grip faces up.');
+      playButton(challenge ? 'Pop' : touchDevice ? 'Watch demo' : 'Watch', 'play');
+    }
+  } else {
+    if (playing) playButton('Pause', 'pause');
+    else if (s.t >= END) playButton('Replay', 'replay');
+    else playButton(s.t ? 'Resume' : 'Watch', 'play');
+  }
+}
+function reset() {
+  thumbs.cancel();
+  document.body.classList.remove('live');
+  if (called !== null) s.idx = called;
+  called = null;
+  watch(false);
+  s.caughtAt = null;
+  thumbs.clearCatch();
+  playing = false;
+  s.t = 0;
+  s.push = s.settle = wait = 0;
+  s.miss = false;
+  result = grade = '';
+  roundDone = false;
+  phase = -1;
+}
+function home() {
+  reset();
+  s.x = 8;
+  s.z = 0;
+  s.heading = 0;
+  s.reverse = false;
+  s.dist = 0;
+  s.steer = 0;
+  v = 0;
+  look = turn = 0;
+  zoom = 1;
+  if (challenge) {
+    score = 0;
+    line = 0;
+  }
+  refresh();
+  say('Back at Pier 07');
+}
+function mode(isGame) {
+  if (drawMode) drawFoot();
+  leaveStreet();
+  if (challenge === isGame) return;
+  if (loop) toggleLoop();
+  if (guides) toggleGuides();
+  reset();
+  challenge = isGame;
+  score = line = 0;
+  document.body.classList.toggle('challenge', challenge);
+  show('readout', challenge);
+  $('choose').disabled = challenge;
+  $('choose').style.opacity = '1';
+  if (challenge && touchDevice) {
+    look = turn = 0;
+    zoom = 1;
+  }
+  refresh();
+}
+function seek(t) {
+  if (challenge || called !== null || thumbs.active()) return;
+  if (touchDevice) watch(true);
+  playing = false;
+  wait = s.push = s.settle = 0;
+  s.t = clamp(t, 0, END);
+  hud();
+}
+function begin(manual = false) {
+  show('impact', false);
+  if (manual) document.body.classList.add('live');
+  else if (touchDevice && !challenge) watch(true);
+  s.caughtAt = challenge || manual ? Infinity : null;
+  s.push = 0;
+  s.settle = 0;
+  s.miss = false;
+  phase = -1;
+  result = '';
+  grade = '';
+  roundDone = false;
+  // A fast two-thumb flick can arrive before the crouch is complete.
+  // Start from the actual pose and move through the remaining compression.
+  if (!manual) s.t = 0;
+  exitBlend = 0;
+  playing = true;
+  wait = 0;
+  if (look > 0.05) {
+    look = 0;
+    turn = 0;
+    zoom = 1;
+  }
+  hud();
+}
+function catchNow(placement) {
+  if (result) return;
+  const t = s.t;
+  if (catchReady(active(), t)) {
+    s.caughtAt = t;
+    const good = Math.abs(0.805 - t) <= 0.023;
+    const scored = placement && catchGrade(placement.error, t);
+    grade = scored ? scored.label : good ? 'Perfect' : 'Clean';
+    result = called !== null ? 'Caught · ' + grade : grade;
+    if (challenge) {
+      if (called !== null && called !== s.idx) result = 'Wrong trick';
+      else {
+        const base = scored ? mix(60, 250, scored.quality) : good ? 250 : 125;
+        const points = Math.round(base * (1 + line * 0.25) * (0.5 + rate));
+        score += points;
+        result += '  +' + points;
+      }
+    }
+    sound('catch');
+  } else {
+    const late = t > catchEnd;
+    result = late ? 'Too late' : 'Too early';
+    s.miss = late ? 'late' : true;
+    if (!late) s.caughtAt = t;
+  }
+  hud();
+}
+// Confirm only on wheel contact. Keep the board clear throughout the catch.
+function stampLanding() {
+  const stamp = $('impact');
+  el('impact', 'span').textContent = challenge ? pad(line + 1) + ' / 05' : active().name;
+  el('impact', 'b').textContent = grade || result.split('  ')[0];
+  stamp.classList.toggle('rough', grade === 'Sketchy');
+  show('impact');
+}
+$('impact').addEventListener('animationend', e => {
+  if (e.target === $('impact')) show('impact', false);
+});
+function nextAttempt() {
+  const completed = s.idx;
+  if (active().spin === 1) s.reverse = !s.reverse;
+  const failed = s.miss || (called !== null && called !== completed);
+  reset();
+  if (challenge) {
+    if (!failed && line < 5) s.idx = (completed + 1) % tricks.length;
+    if (line === 5 || failed) score = line = 0;
+  }
+  refresh();
+}
+function play() {
+  closePops();
+  if (thumbs.active() || called !== null) return;
+  if (challenge) {
+    if (touchDevice) return;
+    if (playing) return catchNow();
+    if (roundDone) nextAttempt();
+    begin();
+    return;
+  }
+  if (playing) {
+    playing = false;
+    hud();
+    return;
+  }
+  if (s.t === 0 || s.t >= END) begin();
+  else {
+    playing = true;
+    hud();
+  }
+}
+function toggleLoop() {
+  if (challenge) return;
+  loop = !loop;
+  press('loop', loop);
+  if (loop && !playing) play();
+}
+function toggleGuides() {
+  if (!guides && (inRun || challenge || called !== null || thumbs.active())) return;
+  if (drawMode) drawFoot();
+  guides = !guides;
+  press('guides', guides);
+  if (guides) {
+    if (touchDevice && !drawMode) {
+      watch(true);
+      phase = -1;
+      hud();
+    }
+    look = turn = 0;
+    zoom = 1;
+    if (!$('settingsPanel').open) say('Lime • Front foot    /    White • Back foot', 2100);
+  } else if (touchDevice && !playing && s.t === 0) {
+    watch(false);
+    phase = -1;
+    hud();
+  }
+  show('paths', guides);
+  lastPath = '';
+}
+function stance() {
+  if (thumbs.active() || called !== null || (challenge && playing)) return;
+  if (challenge) {
+    line = score = 0;
+  }
+  s.goofy = !s.goofy;
+  s.push = 0;
+  turn = 0;
+  if (challenge) reset();
+  refresh();
+}
+function toggleEye() {
+  const recenter = Math.abs(turn) > 0.05 || Math.abs(zoom - 1) > 0.05;
+  look = look > 0.38 || recenter ? 0 : 1;
+  turn = 0;
+  zoom = 1;
+}
+function toggleFx() {
+  fx = !fx;
+  enable(fx);
+  for (const id of ['sound', 'menuSound', 'audioSetting']) {
+    press(id, fx);
+    icon(el(id, 'i'), fx ? 'sound' : 'muted');
+  }
+}
+async function fullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    say('Use your browser’s full-screen control.');
+  }
+}
+// One frame loop serves all three modes. A covered board has no running
+// clock, input, wheel noise or render work. Resume on a fresh timestamp.
+let session = '', queued = '', framePending = false;
+function covered() {
+  return !session || !$('modeMenu').hidden || $('instructions').open ||
+    $('settingsPanel').open || document.hidden;
+}
+function schedule() {
+  if (!framePending && !covered()) {
+    framePending = true;
+    requestAnimationFrame(tick);
+  }
+}
+function suspend() {
+  prevTime = 0;
+  thumbs.cancel();
+  keys.clear();
+  drag = stroke = null;
+  race.release();
+  pencil?.up();
+  rolling(0, true);
+}
+function openModes() {
+  suspend();
+  closePops();
+  show('toast', false);
+  show('impact', false);
+  $('hud').inert = true;
+  document.body.classList.add('selecting');
+  show('modeMenu');
+  if (session) $(session).focus({ preventScroll: true });
+}
+function chooseMode(id) {
+  if (!$('load').hidden) {
+    queued = id;
+    set('status', 'Loading ' + el(id, 'strong').textContent + '…');
+    return;
+  }
+  if (session !== id) {
+    if (id === 'street') enterStreet();
+    else if (session || id === 'challenge') mode(id === 'challenge');
+    if (session) $(session).removeAttribute('aria-current');
+    session = id;
+    $(id).setAttribute('aria-current', 'true');
+    label('changeMode', el(id, 'strong').textContent);
+    $('changeMode').setAttribute('aria-label', 'Change mode, currently ' + el(id, 'strong').textContent);
+  }
+  show('modeMenu', false);
+  document.body.classList.remove('selecting', 'clean');
+  $('hud').inert = false;
+  sound('button');
+  prevTime = 0;
+  schedule();
+}
+function settings() {
+  const replay = inRun && document.body.dataset.scene === 'replay';
+  const locked = (challenge || called !== null) && playing;
+  const speedNow = inRun ? s.line?.speed : v;
+  show('rollingSpeed', speedNow > 0.02);
+  if (speedNow > 0.02) set('rollingSpeed', (speedNow * 3.6).toFixed(1) + ' km/h');
+  show('replaySpeed', replay);
+  show('speedSection', !replay);
+  show('studySettings', !challenge && !inRun);
+  $('drawFoot').disabled = $('guides').disabled = called !== null;
+  for (const b of $('rates').children) b.disabled = locked;
+  set('rateHint', locked ? 'Finish this trick to change speed.' :
+    inRun ? 'Applies to your next trick. Approach and balance stay the same.' :
+    'Slow down the flip for more time to catch.');
+  openPanel('settingsPanel');
+}
+function openPanel(id) {
+  closePops();
+  suspend();
+  $(id).showModal();
+  $(id).scrollTop = 0;
+}
+function help() {
+  if ($('instructions').open) $('instructions').close();
+  else openPanel('instructions');
+}
+for (const id of ['settingsPanel', 'instructions']) {
+  const panel = $(id);
+  panel.addEventListener('close', () => {
+    prevTime = 0;
+    schedule();
+  });
+  panel.addEventListener('click', (e) => {
+    if (e.target !== panel) return;
+    const r = panel.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+      panel.close();
+  });
+}
+for (const [id, f] of Object.entries({
+  graphics: () => menu('visuals'),
+  fisheye: toggleFisheye,
+  photo,
+  street: () => chooseMode('street'),
+  practice: () => chooseMode('practice'),
+  challenge: () => chooseMode('challenge'),
+  changeMode: openModes,
+  settings,
+  menuSettings: settings,
+  settingsDone: () => $('settingsPanel').close(),
+  menuSound: toggleFx,
+  audioSetting: toggleFx,
+  menuHelp: help,
+  traceExit: drawFoot,
+  play,
+  rideAgain: () => {
+    if (loop) toggleLoop();
+    if (guides) toggleGuides();
+    reset();
+    refresh();
+  },
+  stance,
+  prev: () => select(s.idx - 1),
+  next: () => select(s.idx + 1),
+  choose: () => menu('trickList'),
+  loop: toggleLoop,
+  eye: toggleEye,
+  guides: toggleGuides,
+  drawFoot,
+  traceAgain: () => pencil.reset(),
+  full: fullscreen,
+  sound: toggleFx,
+  help,
+  close: help,
+}))
+  command(id, f);
+$('seek').oninput = (e) => seek(+e.target.value / 1000);
+$('seek').onpointerdown = () => seek(s.t);
+$('seek').onchange = (e) => e.target.blur();
+window.addEventListener('pointerdown', (e) => {
+  if (fx) enable(true);
+  if (!e.target.closest('.pop,#choose,#graphics')) closePops();
+});
+// Short, already synthesized mechanical click for deliberate UI actions.
+// Leave board contacts, demo controls and playback cues to the skating mix.
+document.addEventListener('click', e => {
+  if (fx && e.target.closest?.('#settingsDone,#settings,#menuSettings,#changeMode,#rates button,#guides,#drawFoot,#traceExit,#prev,#next,#stance,#runStance,#courses button'))
+    sound('button');
+});
+const canvas = $('ride');
+canvas.onpointerdown = (e) => {
+  document.body.classList.remove('clean');
+  if (thumbs.down(e)) return;
+  if (called !== null && e.pointerType === 'touch') return;
+  if (inRun) return race.pointer(e);
+  if (drawMode) {
+    canvas.setPointerCapture(e.pointerId);
+    return pencil.down(e);
+  }
+  canvas.setPointerCapture(e.pointerId);
+  if (
+    e.pointerType !== 'touch' &&
+    swipe &&
+    guides &&
+    s.t === 0 &&
+    !playing &&
+    Math.hypot(e.clientX - swipe[0], e.clientY - swipe[1]) < Math.min(93, innerWidth * 0.11)
+  ) {
+    stroke = { start: [e.clientX, e.clientY], end: [e.clientX, e.clientY], line: swipe };
+    return;
+  }
+  drag = [e.clientX, e.clientY, turn, look, e.pointerId];
+};
+canvas.onpointermove = (e) => {
+  if (thumbs.move(e)) return;
+  if (inRun) return race.move(e);
+  if (drawMode) return pencil.move(e);
+  if (stroke) {
+    stroke.end = [e.clientX, e.clientY];
+    return;
+  }
+  if (!drag || drag[4] !== e.pointerId) return;
+  turn = clamp(drag[2] + ((e.clientX - drag[0]) * 3) / innerWidth, -1.78, 1.78);
+  look = clamp(drag[3] + ((drag[1] - e.clientY) * 1.9) / innerHeight);
+};
+canvas.onpointerup = (e) => {
+  if (thumbs.up(e)) return;
+  if (!stroke) return;
+  const [x, y, u, v] = stroke.line;
+  const dx = e.clientX - stroke.start[0],
+    dy = e.clientY - stroke.start[1],
+    length = Math.hypot(dx, dy);
+  stroke = null;
+  const target = Math.hypot(u - x, v - y),
+    alignment = (dx * (u - x) + dy * (v - y)) / (length * target);
+  if (length >= Math.min(70, target * 0.48) && alignment > 0.81) {
+    show('toast', false);
+    begin();
+  } else say('Follow the arrow from the ring', 1550);
+};
+canvas.onpointercancel = (e) => thumbs.up(e, true);
+canvas.onlostpointercapture = (e) => {
+  if (thumbs.up(e, true)) return;
+  if (e.pointerType === 'touch' && !inRun && !drawMode && drag?.[4] !== e.pointerId) return;
+  race.release();
+  pencil?.up();
+  drag = null;
+  stroke = null;
+};
+canvas.ondblclick = (e) => {
+  if (e.pointerType === 'touch' || touchDevice) return;
+  if (!inRun && !drawMode) toggleEye();
+};
+canvas.onwheel = (e) => {
+  e.preventDefault();
+  if (drawMode) return;
+  if (inRun) return race.wheel(e.deltaY);
+  zoom = clamp(zoom * Math.exp(-e.deltaY * 0.0012), 0.75, 1.44);
+};
+function movementKey(key) {
+  keys.add(key);
+  if (key === 'KeyW' && !playing && s.t > 0 && s.t < END && !challenge) {
+    reset();
+    hud();
+  }
+  if (key === 'KeyW' && !s.push && !playing && s.t === 0) s.push = 0.001;
+}
+for (const e of document.querySelectorAll('[data-key]')) {
+  e.onpointerdown = (ev) => {
+    e.setPointerCapture(ev.pointerId);
+    movementKey(e.dataset.key);
+  };
+  e.onlostpointercapture = () => keys.delete(e.dataset.key);
+}
+const acts = {
+  Space: play,
+  KeyQ: () => select(s.idx - 1),
+  KeyE: () => select(s.idx + 1),
+  KeyX: stance,
+  KeyG: toggleGuides,
+  KeyJ: drawFoot,
+  KeyV: toggleEye,
+  KeyB: () => {
+    visualSetting('skies', (s.style + 1) % 4);
+    say($('skies').children[s.style].textContent, 950);
+  },
+  KeyP: photo,
+  KeyM: toggleFx,
+  KeyF: fullscreen,
+  Slash: help,
+  KeyC: () => chooseMode(challenge ? 'practice' : 'challenge'),
+  KeyH: () => document.body.classList.toggle('clean'),
+  KeyT: () => speed(rates[(rates.indexOf(rate) + 1) % 4]),
+  KeyL: toggleLoop,
+  KeyR: () => {
+    if (!challenge) begin();
+  },
+  Home: home,
+  ArrowLeft: () => seek(s.t - 1 / 120),
+  ArrowRight: () => seek(s.t + 1 / 120),
+  ArrowUp: () => {
+    look = 1;
+    turn = 0;
+  },
+  ArrowDown: () => {
+    look = turn = 0;
+    zoom = 1;
+  },
+  Escape: () => {
+    if (!$('visuals').hidden) {
+      closePops();
+      return;
+    }
+    closePops();
+    document.body.classList.remove('clean');
+    if (challenge) {
+      reset();
+      score = line = 0;
+      refresh();
+    } else seek(0);
+  },
+};
+window.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.altKey || e.ctrlKey || $('instructions').open || $('settingsPanel').open) return;
+  if (!$('modeMenu').hidden) {
+    if (session && e.code === 'Escape') chooseMode(session);
+    return;
+  }
+  const k = e.code;
+  if (!view || !$('load').hidden) return;
+  if (e.key === 'Enter' && e.target instanceof HTMLButtonElement) return;
+  if (fx && !e.repeat) enable(true);
+  if (inRun) {
+    if (['KeyA', 'KeyD', 'ArrowRight', 'ArrowLeft'].includes(k)) keys.add(k);
+    if (e.repeat && !['ArrowLeft', 'ArrowRight'].includes(k)) {
+      e.preventDefault();
+      return;
+    }
+    if (race.key(k)) {
+      if (k !== 'Tab') e.preventDefault();
+      return;
+    }
+  }
+  if (drawMode) {
+    if (k === 'Escape') {
+      e.preventDefault();
+      drawFoot();
+      return;
+    }
+    if (['Space', 'KeyR'].includes(k)) {
+      e.preventDefault();
+      pencil.reset();
+      return;
+    }
+    if (
+      [
+        'KeyV',
+        'Home',
+        'KeyW',
+        'KeyA',
+        'KeyS',
+        'KeyD',
+        'ArrowLeft',
+        'ArrowRight',
+        'ArrowUp',
+        'ArrowDown',
+        'KeyL',
+      ].includes(k)
+    )
+      drawFoot();
+  }
+  if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(k)) {
+    if (!e.repeat) movementKey(k);
+    e.preventDefault();
+    return;
+  }
+  if (acts[k]) {
+    e.preventDefault();
+    if (e.repeat && !['ArrowLeft', 'ArrowRight'].includes(k)) return;
+    acts[k]();
+  } else if (/^Digit[1-8]$/.test(k) && !e.repeat) select(Number(k.at(-1)) - 1);
+});
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+window.addEventListener('blur', () => {
+  thumbs.cancel();
+  if (inRun) race.blur();
+  keys.clear();
+  rolling(0, true);
+});
+window.addEventListener('resize', thumbs.cancel);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) suspend();
+  else schedule();
+});
+function trace() {
+  const visible = guides && s.look < 0.13 && !s.push && !document.body.classList.contains('clean');
+  swipe = null;
+  show('paths', visible);
+  if (!visible) return;
+  const name = s.idx + '-' + s.goofy;
+  if (lastPath !== name) {
+    const d = new T.Object3D(),
+      a = new T.Object3D(),
+      b = new T.Object3D();
+    const front = [],
+      back = [];
+    // Trace actual points on the shoes, in the moving skater's coordinate frame.
+    for (let i = 0; i <= 84; i++) {
+      const t = 0.33 + i * 0.00625;
+      pose(active(), t, d, a, b, { goofy: s.goofy });
+      const at = (foot, where) =>
+        new T.Vector3(0, 0.041, where).applyQuaternion(foot.quaternion).add(foot.position).toArray();
+      front.push(at(a, active().roll === -1 ? 0.106 : -0.118));
+      back.push(at(b, -0.084));
+    }
+    pathData = [front, back];
+    lastPath = name;
+  }
+  let out = '';
+  for (let i = 0; i < 2; i++) {
+    const pts = pathData[i].map((pt) => view.project(pt));
+    const p = clamp(Math.floor((s.t - 0.33) / 0.00625), 0, 84);
+    const color = i ? '#fff' : '#ddff47';
+    const u = pts[p],
+      end = pts[84];
+    if (s.t === 0 && !playing) {
+      const focus = i === Number(!!active().spin);
+      if (!focus && (!active().spin || !active().roll)) continue;
+      const [x, y] = pts[0],
+        [tx, ty] = pts[37];
+
+      if (focus) swipe = [x, y, tx, ty];
+      const r = clamp(innerWidth * 0.015, 13, 22);
+      // Show the outward stroke separately from the return to the bolts.
+      const route = pts
+        .slice(0, 38)
+        .map((pt) => pt.map((n) => n.toFixed(1)).join(','))
+        .join(' ');
+      out +=
+        '<g fill="none" stroke-linecap="round" stroke-linejoin="round"><polyline stroke="#10151099" stroke-width="7" points="' +
+        route +
+        '"/><polyline stroke="' +
+        color +
+        '" stroke-width="3" points="' +
+        route +
+        '"/>';
+      const dir = Math.atan2(ty - pts[28][1], tx - pts[28][0]);
+      out +=
+        '<path transform="translate(' +
+        tx +
+        ',' +
+        ty +
+        ') rotate(' +
+        (dir * 180) / Math.PI +
+        ')" d="M-12 -8 L0 0 -12 8" stroke="' +
+        color +
+        '" stroke-width="4"/>';
+      if (focus) {
+        out +=
+          '<circle id="flickRing" r="' +
+          r +
+          '" cx="' +
+          x +
+          '" cy="' +
+          y +
+          '" fill="#0a0d0a60" stroke="' +
+          color +
+          '" stroke-width="2.5"/>';
+        const text = active().move.toUpperCase();
+        const w = 61,
+          offY = y - r - 15;
+        out +=
+          '<g transform="translate(' +
+          x +
+          ',' +
+          offY +
+          ')"><rect x="-' +
+          w / 2 +
+          '" y="-11" width="' +
+          w +
+          '" height="22" rx="5" fill="' +
+          color +
+          '"/><text fill="#141813" text-anchor="middle" font-family="DM,sans-serif" font-size="11" font-weight="850" letter-spacing=".9" y="4">' +
+          text +
+          '</text></g>';
+      }
+      out += '<circle cx="' + x + '" cy="' + y + '" r="5" fill="' + color + '"/></g>';
+      continue;
+    }
+    const path = (list) => list.map(([x, y]) => x.toFixed(1) + ',' + y.toFixed(1)).join(' ');
+    out +=
+      '<g stroke-linecap="round" fill="none"><polyline stroke="#090b0cb0" stroke-width="5" points="' +
+      path(pts) +
+      '"/><polyline stroke="' +
+      color +
+      '" stroke-width="2" stroke-dasharray="3 6" points="' +
+      path(pts) +
+      '"/><polyline stroke="' +
+      color +
+      '" stroke-width="3" points="' +
+      path(pts.slice(0, p + 1)) +
+      '"/><circle fill="' +
+      color +
+      '" stroke="#101310" stroke-width="2" r="6" cx="' +
+      u[0] +
+      '" cy="' +
+      u[1] +
+      '"/><circle stroke="' +
+      color +
+      '" stroke-width="2" r="5" cx="' +
+      end[0] +
+      '" cy="' +
+      end[1] +
+      '"/></g>';
+  }
+  if (stroke)
+    out +=
+      '<line x1="' +
+      stroke.start[0] +
+      '" y1="' +
+      stroke.start[1] +
+      '" x2="' +
+      stroke.end[0] +
+      '" y2="' +
+      stroke.end[1] +
+      '" stroke="white" stroke-width="4" stroke-linecap="round"/>';
+  $('paths').innerHTML = out;
+}
+function roll(dt, simRate) {
+  const frozen = s.t > 0 && s.t < END && !playing && !thumbs.active();
+  let sim = frozen ? 0 : dt * (playing ? simRate : 1);
+  const k = keys.has('KeyW'),
+    brake = keys.has('KeyS');
+  if (k && (s.t === 0 || s.settle === 1) && !s.push && !playing && v < 5.6) s.push = 0.001;
+  if (s.push > 0) {
+    let last = s.push;
+    s.push += sim / 0.83;
+    if (s.push >= 0.31 && last < 0.31) sound('push');
+    const boost = (smooth(s.push, 0.31, 0.696) - smooth(last, 0.31, 0.696)) * 2.23;
+    v = Math.min(6.4, v + boost);
+    if (s.push >= 1) s.push = 0;
+  }
+  let air = s.t > 0.368 && s.t < 0.96;
+  if (!air) {
+    v = Math.max(0, v - sim * ((brake ? 5.3 : 0.23) + 0.009 * v * v));
+    s.steer = mix(s.steer, Number(keys.has('KeyA')) - Number(keys.has('KeyD')), 1 - Math.exp(-sim * 7));
+    s.heading += s.steer * sim * (0.87 + 0.12 * v);
+  }
+  const dx = -Math.cos(s.heading) * sim * v,
+    dz = Math.sin(s.heading) * sim * v;
+  let nX = s.x + dx,
+    nZ = s.z + dz;
+  if (Math.abs(nX) > 25 || Math.abs(nZ) > 12.5) {
+    v = 0;
+    s.push = 0;
+    keys.delete('KeyW');
+    say('Edge of pier  ·  Turn with A or D, or press Home', 2400);
+  }
+  s.x = clamp(nX, -25, 25);
+  s.z = clamp(nZ, -12.5, 12.5);
+  s.dist += Math.hypot(dx, dz);
+  if (s.miss && s.t > 0.96 && s.settle < 1) v = 0;
+  if (playing || s.t === 0 || s.t === END) s.idle += sim;
+  rolling(frozen ? 0 : v, air, {
+    x: s.x,
+    z: s.z,
+    carve: s.steer,
+    night: s.style >= 2,
+    paused: frozen,
+    slow: playing ? simRate : 1,
+  });
+}
+let exitBlend = 0;
+function rideRate(dt) {
+  if (called === null || !playing) return rate;
+  // Keep the pose continuous on an early miss or a first-frame catch.
+  const speed = liveTrickRate(
+    s.idx,
+    Math.min(s.t, s.caughtAt),
+    rate,
+    challenge ? 0.12 : 0.16,
+    result ? 0 : dt,
+  );
+  if (!result) return speed;
+  exitBlend = Math.min(1, exitBlend + dt / 0.1);
+  return mix(speed, rate, smooth(exitBlend));
+}
+function progress(dt, simRate) {
+  if (playing) {
+    const t = s.t;
+    s.t = clamp(t + dt * simRate, 0, END);
+    if (t < 0.411 && s.t >= 0.411) sound('snap');
+    if (t < 0.477 && s.t >= 0.477 && active().roll) sound('flick');
+    if (t < 0.795 && s.t >= 0.795 && s.caughtAt == null) sound('catch');
+    if (s.caughtAt === Infinity && s.t > catchEnd && !result) catchNow();
+    if (t < 0.96 && s.t >= 0.96) {
+      sound('land');
+      if (result && !s.miss && (!challenge || called == null || called === s.idx))
+        stampLanding();
+    }
+    if (s.t >= END) {
+      playing = false;
+      wait = 0;
+      roundDone = challenge || called !== null;
+      if (challenge) {
+        if (!s.miss && (called === null || called === s.idx)) line++;
+        record = Math.max(score, record);
+        try {
+          localStorage.setItem('sole-pier07-best', String(record));
+        } catch {}
+        if (line === 5) say('Five landed  /  ' + score + ' pts', 2800);
+      }
+    }
+    hud();
+  } else if (s.t === END) {
+    wait += dt;
+    if (called !== null) {
+      s.settle = clamp((wait - 0.15) / 0.52);
+      if (s.settle === 1) nextAttempt();
+      return;
+    }
+    if ((loop || v > 0 || keys.has('KeyW') || challenge) && s.settle < 1) {
+      s.settle = clamp((wait - 0.2) / 0.57);
+      if (s.settle === 1 && !challenge) {
+        if (active().spin === 1) s.reverse = !s.reverse;
+        reset();
+        if (loop) begin();
+        else hud();
+      }
+    }
+  }
+}
+function tick(now) {
+  framePending = false;
+  if (covered()) return;
+  let dt = prevTime ? Math.min(0.063, (now - prevTime) * 0.001) : 0;
+  prevTime = now;
+  thumbs.update(dt);
+  if (inRun || drawMode) {
+    if (inRun) {
+      race.update(dt, thumbs.balance());
+      if (s.plants && (s.caughtAt == null || ['replay', 'result', 'ready'].includes(document.body.dataset.scene)))
+        thumbs.clearCatch();
+    } else {
+      pencil.tick(dt);
+      rolling(0, true, { x: s.x, z: s.z, night: s.style >= 2 });
+    }
+  } else {
+    const simRate = rideRate(dt);
+    progress(dt, simRate);
+    roll(dt, simRate);
+    const a = 1 - Math.exp(-dt * 9.6);
+    s.look = mix(s.look, look, a);
+    s.yaw = mix(s.yaw, turn, a);
+    s.zoom = mix(s.zoom, zoom, a);
+    label('eye', look > 0.38 ? 'Look down' :
+      Math.abs(turn) > 0.05 || Math.abs(zoom - 1) > 0.05 ? 'Recenter' : 'Look up');
+    document.body.classList.toggle('street', s.look > 0.45);
+  }
+  view.draw(s, dt);
+  if (inRun) race.pin(view);
+  thumbs.draw(view);
+  if (guides) trace();
+  schedule();
+}
+async function init() {
+  try {
+    record = +localStorage.getItem('sole-pier07-best') || 0;
+  } catch {}
+  const ready = new Promise((resolve) => {
+    T.DefaultLoadingManager.onLoad = resolve;
+  });
+  // Paint mode art before building the skatepark and warming the shaders.
+  await document.fonts.ready;
+  await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  view = createView(canvas);
+  pencil = tracer(s, view, (t) => {
+    s.t = t;
+    hud();
+  });
+  speed(rate);
+  refresh();
+  await Promise.race([ready, new Promise((r) => setTimeout(r, 4500))]);
+  view.draw(s);
+  requestAnimationFrame(() => {
+    show('load', false);
+    $('menuSettings').disabled = false;
+    if (queued) chooseMode(queued);
+  });
+}
+init().catch((e) => {
+  console.error(e);
+  set('status', 'This game needs WebGL 2. Open it in Chrome or Safari with graphics acceleration enabled.');
+});

@@ -1,0 +1,520 @@
+import { Vector3 } from 'three';
+import { surface, halfWidth } from './deck.js';
+import { clamp, tricks, catchReady, placementError, catchGrade } from './motion.js';
+
+export const touchDevice = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;
+
+export function moveHint(tr) {
+  const tail = !tr.spin ? 'Snap tail back' : tr.spin === 1 ? 'Scoop tail' : 'Sweep tail wide';
+  const front = !tr.roll
+    ? 'Slide to nose'
+    : tr.roll < 0
+      ? 'Flick toe-side'
+      : tr.roll === 2
+        ? 'Long heel-side flick'
+        : 'Flick heel-side';
+  return tail + ' · ' + front;
+}
+
+const $ = (id) => document.getElementById(id);
+const point = (e) => [e.clientX, e.clientY];
+const add = ([x, y], [u, v], r) => [x + u * r, y + v * r];
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const along = (a, b, [u, v]) => (a[0] - b[0]) * u + (a[1] - b[1]) * v;
+const unit = ([x, y]) => {
+  const d = Math.max(1, Math.hypot(x, y));
+  return [x / d, y / d];
+};
+function attr(node, props) {
+  for (const [name, value] of Object.entries(props)) node.setAttribute(name, value);
+}
+
+// All directions come from the projected deck, even after a half-turn or a
+// change of stance. Capture the axes at touchdown so crouching can't manufacture a flick.
+const local = new Vector3();
+function layout(view, s) {
+  // pose() already turns the deck in goofy. Only a completed shove swaps ends.
+  const sign = s.reverse ? -1 : 1;
+  const project = (x, z = 0) => {
+    x *= sign;
+    z *= sign;
+    return view.project(local.set(x, surface(x, z), z).applyMatrix4(view.deck.matrix).toArray());
+  };
+  const nose = project(-0.393),
+    end = project(0.393),
+    mid = project(0);
+  const axis = unit([nose[0] - end[0], nose[1] - end[1]]);
+  const heel = !!s.goofy !== !!s.fisheye ? [-axis[1], axis[0]] : [axis[1], -axis[0]];
+  const length = dist(nose, end);
+  const half = dist(project(0, 0.105), mid);
+  const start = project(-0.129),
+    tail = project(0.315);
+  const size = clamp(length * 0.21, 48, 85);
+  // On the returning board a half-turn swaps the trucks, never the feet.
+  const endSign = tricks[s.idx].spin === 1 ? -1 : 1;
+  const heelSign = s.goofy ? -endSign : endSign;
+  const grip = (x, z) => project(x * endSign, z * heelSign);
+  const bolts = { front: grip(-0.18, 0), back: grip(0.18, 0) };
+  const radius = Math.min(dist(bolts.front, bolts.back) * 0.43, clamp(size * 0.74, 34, 55));
+  return {
+    end,
+    mid,
+    axis,
+    heel,
+    half,
+    length,
+    start,
+    tail,
+    size,
+    bolts,
+    radius,
+    grip,
+    noseSign: endSign * sign,
+  };
+}
+
+// Invert the rendered grip surface on touchdown only. The ends kick up
+// toward the camera, so a flat screen rectangle would miss the pockets.
+// The coordinates have the same rider-relative signs as the shoe targets.
+function gripPoint(p, g) {
+  let x = 0,
+    z = 0;
+  const h = 0.001;
+  for (let i = 0; i < 5; i++) {
+    const c = g.grip(x, z);
+    if (dist(c, p) < 0.1) break;
+    const dx = g.grip(x + h, z),
+      dz = g.grip(x, z + h);
+    const a = dx[0] - c[0],
+      b = dz[0] - c[0],
+      d = dx[1] - c[1],
+      e = dz[1] - c[1];
+    const det = a * e - b * d;
+    if (Math.abs(det) < 1e-6) return null;
+    const u = p[0] - c[0],
+      v = p[1] - c[1];
+    x = clamp(x + (h * (e * u - b * v)) / det, -0.4075, 0.4075);
+    z = clamp(z + (h * (a * v - d * u)) / det, -0.105, 0.105);
+  }
+  const width = halfWidth(x * g.noseSign);
+  z = clamp(z, -width, width);
+  // A few screen pixels of fingertip overlap at the wood edge. Empty
+  // space beyond the curved nose or tail cannot catch a foot.
+  if (!(dist(g.grip(x, z), p) <= clamp(0.012 * g.length, 3, 7))) return null;
+  return { x, z };
+}
+
+function onBoard(p, g) {
+  // A finger pad can overlap either rounded end. Use the projected width
+  // so a sideways or edge-on board is still hittable for an early miss.
+  const u = clamp(along(p, g.end, g.axis), 0, g.length);
+  const radius = Math.min(g.half, 0.13 * g.length);
+  const x = clamp(u, radius, g.length - radius);
+  return dist(p, add(g.end, g.axis, x)) < Math.max(16, radius) + 21;
+}
+function mark(id, at, held, label) {
+  attr($(id + 'Pad'), { cx: at[0], cy: at[1] });
+  const node = $(id + 'Mark');
+  attr(node, { transform: 'translate(' + at.join(' ') + ')' });
+  node.parentNode.classList.toggle('pressed', held);
+  const name = node.querySelector('text');
+  if (name.textContent !== label) name.textContent = label;
+}
+function arrow(node, start, dir, len) {
+  const a = add(start, dir, 21),
+    b = add(start, dir, len);
+  attr($(node), { x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+}
+
+const feet = ['front', 'back'];
+const snapDir = (g) => unit(add([-g.axis[0], -g.axis[1]], g.heel, 0.38));
+// A critically damped response to a moving target. Solve the spring in
+// seconds so that pressure changes feel the same at 30, 60 and 120 Hz.
+function follow(track, target, dt, frequency, limit = Infinity) {
+  const delta = track.value - target;
+  const c = track.velocity + frequency * delta;
+  const decay = Math.exp(-frequency * dt);
+  const next = target + (delta + dt * c) * decay;
+  // A flick can arrive just one frame after contact. Limit how far the
+  // legs can compress, even if two gestures arrive in the same event loop.
+  if (Math.abs(next - track.value) > limit * dt) {
+    track.velocity = Math.sign(next - track.value) * limit;
+    track.value += track.velocity * dt;
+    return track.value;
+  }
+  track.value = next;
+  track.velocity = (track.velocity - dt * frequency * c) * decay;
+  if (Math.abs(track.value - target) < 0.0001 && Math.abs(track.velocity) < 0.01) {
+    track.value = target;
+    track.velocity = 0;
+  }
+  return track.value;
+}
+function response() {
+  return { value: 0, velocity: 0 };
+}
+function ring(id, p, planted, scale) {
+  attr($(id + 'CatchPad'), { cx: p[0], cy: p[1], r: 19 * scale });
+  const mark = $(id + 'Check');
+  attr(mark, { transform: 'translate(' + p.join(' ') + ') scale(' + scale + ')' });
+  mark.parentNode.classList.toggle('planted', planted);
+}
+
+export function boardControls(s, hooks) {
+  let g,
+    tail,
+    front,
+    released = 0,
+    crouch = response(),
+    unloading = false,
+    sealed = false,
+    confirmation = 0,
+    correcting = 0;
+  const held = new Set();
+  const plantMotion = { front: response(), back: response() };
+  const control = { engaged: false, steer: 0 };
+  const contacts = { front: null, back: null };
+  const active = () => !!(tail || front || unloading);
+  const phase = () => hooks.phase();
+  const ready = () => phase() === 'air' && catchReady(tricks[s.idx], s.t);
+  function clearSetup() {
+    tail = front = null;
+    crouch = response();
+    unloading = false;
+    released = 0;
+  }
+  function clearCatch() {
+    contacts.front = contacts.back = null;
+    sealed = false;
+    confirmation = correcting = 0;
+    plantMotion.front = response();
+    plantMotion.back = response();
+    s.plants = null;
+    s.placement = null;
+  }
+  function cancel() {
+    const reset = active();
+    clearSetup();
+    contacts.front = contacts.back = null;
+    held.clear();
+    if (reset) hooks.load(0);
+  }
+  function releaseLoad() {
+    // Releasing an incomplete pop returns to the deck over a few frames.
+    // Disarm the old strokes immediately so a retry can start mid-recovery.
+    if (!crouch.value || phase() !== 'setup') return cancel();
+    tail = front = null;
+    released = 0;
+    crouch.velocity = 0;
+    unloading = true;
+  }
+  function touchGrip(id, p) {
+    const spot = gripPoint(p, g);
+    if (!spot) return false;
+    const side = spot.x < 0 ? 'front' : 'back';
+    if (contacts[side]) return false;
+    contacts[side] = { id, origin: p, point: p, spot };
+    // Regripping a rail changes steering, never the original catch score.
+    if (!sealed) s.placement[side] = spot;
+    return true;
+  }
+  function balance() {
+    const { front, back } = contacts;
+    control.engaged = !!(g && sealed && front && back && phase() === 'balance');
+    control.steer = 0;
+    if (control.engaged) {
+      // The deck moves under the hands when the rider bends or leans.
+      // Each thumb's own touchdown is neutral, never the moving projection.
+      const span = clamp(g.size * 0.4, 22, 32);
+      const shift = (touch) => clamp((touch.point[0] - touch.origin[0]) / span, -1, 1);
+      control.steer = (shift(front) + shift(back)) * 0.5;
+    }
+    return control;
+  }
+  function plant(id, p) {
+    // Only fresh touchdowns count. Dragging across or holding the launch
+    // fingers through the flip can never plant a shoe.
+    if (!ready()) {
+      if (onBoard(p, g)) hooks.catchBoard();
+      return;
+    }
+    if (!s.plants || sealed || !touchGrip(id, p)) return;
+    if (contacts.front != null && contacts.back != null) {
+      const placement = s.placement;
+      placement.error = placementError(placement.front, placement.back);
+      sealed = hooks.catchBoard(placement) !== false;
+      if (sealed) {
+        confirmation = 0.32;
+        placement.label = catchGrade(placement.error, s.t).label;
+      }
+    } else hooks.plant();
+  }
+  function down(e) {
+    if (!g || e.pointerType !== 'touch' || !phase()) return false;
+    const p = point(e);
+    if (phase() === 'balance') {
+      if (sealed) touchGrip(e.pointerId, p);
+    } else if (phase() === 'air') {
+      plant(e.pointerId, p);
+    } else {
+      const f = dist(p, g.start),
+        b = dist(p, g.tail);
+      const near = Math.max(39, g.half * 1.46);
+      if (!tail && b < f && (b <= near || (onBoard(p, g) && along(p, g.mid, g.axis) < -0.14 * g.length))) {
+        unloading = false;
+        tail = { id: e.pointerId, start: p, g, scoop: 0, pull: 0, snapped: false, age: 0 };
+        hooks.prepare();
+      } else if (
+        !front &&
+        f < b &&
+        (f <= near || (onBoard(p, g) && along(p, g.mid, g.axis) > -0.04 * g.length))
+      ) {
+        front = { id: e.pointerId, start: p, g, dx: 0, dy: 0, last: p, age: 0 };
+        hooks.prepare();
+      } else if (!active() && !hooks.street()) return false;
+    }
+    held.add(e.pointerId);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    return true;
+  }
+  function tryLaunch(final) {
+    if (!tail?.snapped || !front || phase() !== 'setup') return false;
+    const { dx, dy, g } = front,
+      travel = Math.hypot(dx, dy);
+    if (travel < (final ? 0.36 : 0.54) * g.size || dx < 0.13 * g.size) return false;
+    const tr = tricks[s.idx],
+      side = dy / travel;
+    const kick = side > 0.33,
+      heel = side < -0.33;
+    const spin = tail.scoop >= 0.62 ? 2 : tail.scoop >= 0.25 ? 1 : 0;
+    const twice = tr.roll === 2 && kick && travel >= 0.9 * g.size;
+    // Leave room for a straight slide to turn into a flick and for a scoop
+    // to finish if the two thumbs move on the same frame.
+    if (!final && tr.roll && !kick && !heel && travel < 0.83 * g.size) return false;
+    if (!final && ((tr.spin && spin < tr.spin) || (tr.roll === 2 && kick && !twice))) return false;
+    const idx = heel ? 1 : spin === 2 ? (kick ? 2 : 6) : spin ? (kick ? 5 : 3) : kick ? (twice ? 7 : 0) : 4;
+    clearSetup();
+    clearCatch();
+    if (hooks.launch(idx) !== false) {
+      s.plants = { front: 0, back: 0 };
+      s.placement = { front: null, back: null };
+    }
+    return true;
+  }
+  function pullTail(p) {
+    const { start, g } = tail;
+    const backward = -along(p, start, g.axis) / g.size;
+    const sideways = along(p, start, g.heel) / g.size;
+    // The pop travels out past the tail. Only a stroke across the board
+    // scoops it. Keep these relative to deck length and mirror with stance.
+    const scoop = sideways > Math.abs(backward) * 1.12 && sideways > 0;
+    const snap = along(p, start, snapDir(g)) / g.size;
+    if (scoop) tail.scoop = Math.max(tail.scoop, sideways);
+    if (tail.scoop >= 0.25 || (!scoop && backward > 0.22 && snap >= 0.34)) tail.snapped = true;
+    tail.pull = clamp(Math.max(tail.scoop / 0.51, snap / 0.75));
+  }
+  function move(e) {
+    if (!held.has(e.pointerId)) return false;
+    const p = point(e);
+    if (tail?.id === e.pointerId) {
+      if (front) pullTail(p);
+      else tail.start = p;
+    } else if (front?.id === e.pointerId) {
+      if (tail) {
+        front.last = p;
+        front.age = 0;
+        front.dx = along(p, front.start, front.g.axis);
+        front.dy = along(p, front.start, front.g.heel);
+      } else front.start = p;
+    } else if (g) {
+      for (const side of feet) {
+        const finger = contacts[side];
+        if (finger?.id !== e.pointerId) continue;
+        const balancing = phase() === 'balance';
+        // A catch can start well beyond the bolts. Judge a deliberate
+        // steering slide against its own origin, never against the trucks.
+        const travel = dist(p, finger.origin);
+        if (balancing) {
+          if (travel > g.radius * 1.45) contacts[side] = null;
+          else finger.point = p;
+        } else if (!sealed && travel > 6) {
+          const spot = gripPoint(p, g);
+          if (!spot || (spot.x < 0 ? 'front' : 'back') !== side) contacts[side] = null;
+          else finger.point = p;
+        }
+      }
+    }
+    tryLaunch(false);
+    return true;
+  }
+  function up(e, aborted = false) {
+    if (!held.has(e.pointerId)) return false;
+    // Some devices coalesce the last movement with finger lift.
+    if (!aborted && (front?.id === e.pointerId || tail?.id === e.pointerId)) move(e);
+    held.delete(e.pointerId);
+    for (const side of feet) if (contacts[side]?.id === e.pointerId) contacts[side] = null;
+    if (front?.id !== e.pointerId && tail?.id !== e.pointerId) return true;
+    if (aborted) releaseLoad();
+    else if (!tryLaunch(true)) {
+      if (tail?.id === e.pointerId && front && tail.snapped) released = 0.16;
+      else {
+        hooks.hint(
+          !tail?.snapped
+            ? 'Start with both thumbs. Swipe the white arrow too.'
+            : 'Slide the front thumb as you pop.',
+        );
+        releaseLoad();
+      }
+    }
+    return true;
+  }
+  function update(dt) {
+    confirmation = Math.max(0, confirmation - dt);
+    if (s.plants && !s.miss) {
+      for (const side of feet) {
+        const pressed = sealed || contacts[side] != null;
+        s.plants[side] = follow(plantMotion[side], Number(pressed), dt, pressed ? 66 : 52);
+      }
+    }
+    if (!active()) return;
+    if (phase() !== 'setup') return cancel();
+    if (unloading) {
+      const next = follow(crouch, 0, dt, 58, 10.5);
+      if (next < 0.003) {
+        unloading = false;
+        crouch = response();
+        hooks.load(0);
+      } else hooks.load(next);
+      return;
+    }
+    if (released > 0) {
+      released -= dt;
+      if (released <= 0) return releaseLoad();
+    }
+    if (tail) {
+      // Swipes can overlap in either event order. A much earlier front
+      // swipe cannot be banked and used to pop with the tail alone.
+      if (front && !tail.snapped && (front.age += dt) > 0.18) {
+        front.start = front.last;
+        front.dx = front.dy = 0;
+      }
+      if (tail.snapped && (tail.age += dt) > 0.55) {
+        hooks.hint('Slide the front thumb as you pop.');
+        return releaseLoad();
+      }
+      // The tail stroke rocks the deck on its rear wheels, stopping
+      // before the tail strikes the ground until the front foot slides.
+      const target = 1 + tail.pull * 0.6;
+      if (crouch.value !== target || crouch.velocity) {
+        hooks.load(follow(crouch, target, dt, tail.snapped ? 55 : 40, 6.65));
+      }
+    }
+  }
+  function draw(view) {
+    const state = phase();
+    const lit = ready();
+    const pads = state === 'setup' && touchDevice && !document.body.classList.contains('clean');
+    const node = $('onGrip');
+    const balancing = state === 'balance' && sealed;
+    const catching = touchDevice && !!s.plants && (lit || confirmation > 0 || balancing);
+    const fore = (sealed && !balancing) || contacts.front != null,
+      aft = (sealed && !balancing) || contacts.back != null;
+    const planted = !catching ? 'none' : fore && aft ? 'both' : fore ? 'front' : aft ? 'back' : 'none';
+    const engaged = balancing && fore && aft;
+    if (node.dataset.balance !== String(balancing)) node.dataset.balance = String(balancing);
+    if (node.dataset.engaged !== String(engaged)) node.dataset.engaged = String(engaged);
+    if (balancing) node.dataset.tilt = s.line.tilt.toFixed(4);
+    else if (node.dataset.tilt) delete node.dataset.tilt;
+    if (node.dataset.ready !== String(lit)) node.dataset.ready = String(lit);
+    if (node.dataset.planted !== planted) node.dataset.planted = planted;
+    $('thumbPads').toggleAttribute('hidden', !pads);
+    $('catchPads').toggleAttribute('hidden', !catching);
+    if ((!state && !catching) || (!touchDevice && !lit)) {
+      g = null;
+      return;
+    }
+    g = layout(view, s);
+    if (lit) {
+      node.dataset.x = g.mid[0];
+      node.dataset.y = g.mid[1];
+    }
+    if (catching) {
+      const marks = {};
+      for (const side of feet) {
+        const spot = contacts[side]?.spot ?? (sealed ? s.placement?.[side] : null);
+        marks[side] = spot ? g.grip(spot.x, spot.z) : g.bolts[side];
+      }
+      const markerScale = clamp(dist(marks.front, marks.back) / 44, 0.48, 1);
+      ring('front', marks.front, fore, markerScale);
+      ring('tail', marks.back, aft, markerScale);
+      const label = $('catchWord');
+      const verdict = s.placement?.label?.toUpperCase() || 'CAUGHT';
+      const word = balancing
+        ? engaged
+          ? confirmation > 0
+            ? verdict
+            : 'HOLD'
+          : fore || aft
+            ? '1 MORE'
+            : 'PRESS'
+        : sealed
+          ? verdict
+          : fore || aft
+            ? '1 MORE'
+            : 'CATCH';
+      if (label.textContent !== word) label.textContent = word;
+      const scale = clamp(dist(g.bolts.front, g.bolts.back) / 110, 0.74, 1);
+      // On a narrow catch, lift the grade just clear of the checkmarks.
+      // Leave the arrow between the thumbs whenever there's room.
+      const badge = [...g.mid];
+      for (const p of [marks.front, marks.back]) {
+        if (Math.abs(p[0] - badge[0]) < 30 * scale + 22 && Math.abs(p[1] - badge[1]) < 11 * scale + 22)
+          badge[1] = Math.min(p[1], badge[1]) - 38;
+      }
+      const mark = $('catchMark');
+      attr(mark, { transform: 'translate(' + badge.join(' ') + ') scale(' + scale + ')' });
+      mark.classList.toggle('sketchy', word === 'SKETCHY');
+      const tilt = balancing ? s.line.tilt : 0;
+      // Hysteresis keeps the arrow from flickering when the board is level.
+      if (!engaged || Math.abs(tilt) < 0.075) correcting = 0;
+      else if (Math.abs(tilt) > 0.12) correcting = -Math.sign(tilt);
+      const shift = !!correcting;
+      $('leanArrow').toggleAttribute('hidden', !shift);
+      label.toggleAttribute('hidden', shift);
+      if (shift) {
+        attr($('leanArrow'), { transform: 'scale(' + correcting + ' 1)' });
+        $('leanArrow').lastElementChild.style.opacity = clamp((Math.abs(tilt) - 0.12) / 0.36);
+      }
+      $('catchMark').classList.toggle('warning', engaged && Math.abs(tilt) > 0.55);
+      if (balancing) {
+        for (const side of feet) {
+          const finger = contacts[side];
+          const dx = finger ? clamp((finger.point[0] - finger.origin[0]) * 0.5, -13, 13) : 0;
+          const dot = $(side + 'Weight');
+          attr(dot, { cx: marks[side][0] + dx, cy: marks[side][1] });
+          dot.toggleAttribute('hidden', !finger);
+        }
+      }
+    }
+    if (!pads) return;
+    const tr = tricks[s.idx];
+    const dir = unit(add(g.axis, g.heel, tr.roll ? Math.sign(tr.roll) * 0.92 : 0));
+    mark(
+      'tail',
+      g.tail,
+      !!tail,
+      tail?.snapped ? 'POP' : tr.spin ? (tr.spin === 2 ? 'SWEEP' : 'SCOOP') : 'SNAP',
+    );
+    mark('front', g.start, !!front, tr.roll ? 'FLICK' : 'SLIDE');
+    $('frontMark').classList.toggle('below', dir[1] < -0.62);
+    arrow('thumbArrow', g.start, dir, g.size * (tr.roll === 2 ? 1.34 : 1));
+    arrow(
+      'scoopArrow',
+      g.tail,
+      tr.spin ? g.heel : snapDir(g),
+      g.size * (tr.spin === 2 ? 1 : tr.spin ? 0.55 : 0.83),
+    );
+  }
+  return { down, move, up, update, draw, active, cancel, clearCatch, balance };
+}

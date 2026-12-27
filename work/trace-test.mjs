@@ -1,0 +1,79 @@
+import { chromium } from 'playwright-core';
+import assert from 'node:assert/strict';
+process.chdir(new URL('.', import.meta.url).pathname);
+const b = await chromium.launch({ channel: 'chrome', headless: true });
+try {
+  const p = await b.newPage({ viewport: { width: 1360, height: 850 }, offline: true });
+  const key = (k) => p.keyboard.press(k),
+    wait = (t) => p.waitForTimeout(t);
+  const errors = [];
+  p.on('pageerror', (e) => {
+    console.log(e.message);
+    errors.push(e.message);
+  });
+  await p.goto(new URL('../outputs/SOLE.html', import.meta.url).href);
+  await p.waitForSelector('#load', { state: 'hidden', timeout: 14000 });
+  await p.click('#modeMenu #practice');
+  await p.waitForSelector('#modeMenu', { state: 'hidden' });
+  await p.click('#settings');
+  await p.click('#settingsPanel #drawFoot');
+  await p.click('#settingsDone');
+  await p.waitForSelector('#settingsPanel', { state: 'hidden' });
+  await p.waitForSelector('#paths polyline');
+  const pic = (n) => p.screenshot({ path: 'trace-' + n + '.jpg', quality: 94 });
+  for (let n = 0; n < 2; n++) {
+    if (n) await key('x');
+    for (let j = 1; j <= 8; j++) {
+      await key(String(j));
+      await wait(95);
+      const move = async (init) => {
+        let pts = await p.evaluate(() =>
+          [...document.querySelectorAll('#paths polyline')]
+            .at(-1)
+            ?.getAttribute('points')
+            .split(' ')
+            .map((q) => q.split(',').map(Number)),
+        );
+        if (!pts) return;
+        if (init) {
+          await p.mouse.move(...pts[0]);
+          await p.mouse.down();
+        }
+        await p.evaluate((points) => {
+          for (const [clientX, clientY] of points)
+            document
+              .querySelector('#ride')
+              .dispatchEvent(new PointerEvent('pointermove', { clientX, clientY }));
+        }, pts);
+        await wait(90);
+      };
+      if (!n && [1, 2, 3, 8].includes(j)) await pic(j + 'A');
+      await move(true);
+      if (!n && [1, 2, 3].includes(j)) await pic(j + 'B');
+      await move(false);
+      await p.mouse.up();
+      await wait(80);
+      assert.equal(await p.locator('#traceVerb').textContent(), 'Trace complete');
+      console.log(
+        n,
+        j,
+        await p.locator('#traceVerb').textContent(),
+        await p.locator('#tracePrompt').textContent(),
+        await p.locator('#angleData').textContent(),
+      );
+    }
+  }
+  await key('3');
+  await p.setViewportSize({ width: 390, height: 844 });
+  await wait(270);
+  await pic('phone');
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await wait(70);
+  await p.click('#changeMode');
+  await p.click('#modeMenu #street');
+  await p.waitForSelector('#launch');
+  await pic('ready');
+  assert.deepEqual(errors, []);
+} finally {
+  await b.close();
+}

@@ -1,0 +1,52 @@
+<div id="runHUD" hidden>
+ <div id="spotPin" hidden><b id="pinLabel">01</b><i></i></div>
+ <div id="runScore" hidden>
+  <div><span class="micro" id="runTag"></span><b id="totalPoints"></b><span id="combo"></span></div>
+  <div class="rightStats"><button id="holdRun" class="glass btn" title="Pause (Esc)" aria-label="Pause"><i data-icon="pause"></i></button><div id="landings"></div></div>
+ </div>
+ <div id="streetBase">
+  <section id="lineMenu">
+   <div class="hero">
+    <div class="micro super"><span id="rank"></span><span id="meetNo"></span></div>
+    <h1 id="lineName"></h1>
+    <p id="streetIntro"></p>
+    <div class="row">
+     <button id="launch" class="launch"><i data-icon="play"></i>Start line<kbd>Space</kbd></button>
+     <button id="runStance" class="minor" title="Switch stance (X)"><span>Regular</span><i data-icon="swap"></i></button>
+    </div>
+   </div>
+   <div id="routes">
+    <div class="row"><span class="micro">Choose a line</span><button id="bestFilm" hidden><i data-icon="replay"></i><span>Watch best</span></button></div>
+    <div id="courses">
+     <button aria-label="First Light" style="--card:linear-gradient(#847865,#30281e)"><b>01</b><span>First Light</span><small></small></button>
+     <button aria-label="Switchyard" style="--card:linear-gradient(#657789,#33373a)"><b>02</b><span>Switchyard</span><small></small></button>
+     <button aria-label="Midnight Run" style="--card:linear-gradient(#553b7a,#1d243e)"><b>03</b><span>Midnight Run</span><small></small></button>
+    </div>
+   </div>
+  </section>
+  <section id="railRide" hidden>
+   <div id="trickCall"><div class="micro" id="objective"></div><h1 id="lineTrick"></h1><div id="switchMove"><button id="moveL" class="circle" title="Previous trick (Q)" aria-label="Previous trick"><i data-icon="prev"></i></button><span id="callBonus"></span><button id="moveR" class="circle" title="Next trick (E)" aria-label="Next trick"><i data-icon="next"></i></button></div></div>
+   <div id="actionPad">
+    <div id="timing"><div class="row"><strong id="runHint"></strong><span id="measure"></span></div>
+    <div id="gauge"><div></div><b></b><i></i></div></div>
+    <button id="hit" class="launch" hidden><span>Pop</span><kbd>Space</kbd></button>
+    <div id="balKeys" hidden><button id="balL" class="circle" aria-label="Balance left"><i data-icon="prev"></i><span>A</span></button><button id="balR" class="circle" aria-label="Balance right"><span>D</span><i data-icon="next"></i></button></div>
+   </div>
+  </section>
+  <section id="runEnd" hidden>
+   <div class="hero"><div class="micro super" id="endTag"></div><h1 id="endTitle"></h1><p id="endCopy"></p>
+   <div class="row"><button id="tryRun" class="launch"><i data-icon="replay"></i><span>Retry</span><kbd>Space</kbd></button>
+    <button id="review" class="minor"><i data-icon="film"></i>Replay</button>
+    <button id="returnHome" class="minor">Lines</button>
+   </div></div>
+   <div id="splits"></div>
+  </section>
+  <section id="replayPanel" hidden>
+   <div class="row"><div><div class="micro super" id="filmTitle"></div><h1 id="filmMove"></h1><div id="filmDetail"></div></div>
+    <div class="row"><button class="minor" id="replayPOV"><i data-icon="eye"></i><span>Feet only</span></button><button class="circle" id="doneFilm" aria-label="Close replay"><i data-icon="close"></i></button></div>
+   </div>
+   <div id="tapeControls"><button class="circle" id="freezeRun" aria-label="Play or pause replay"><i data-icon="pause"></i></button><div id="filmSeek"><input id="tape" type="range" min="0" step="0.001" aria-label="Replay time"><div id="instants"></div></div><span id="stamp"></span></div>
+  </section>
+ </div>
+ <div id="award" hidden><b></b><span></span></div>
+</div>
