@@ -18,10 +18,8 @@ const url = new URL('../outputs/SOLE.html', import.meta.url).href;
 const failures = [];
 const landed = /Perfect|Clean|Solid|Sketchy/i;
 
-async function check(width, height) {
-  const landscape = width > height;
+async function check(width, height, nativeStance) {
   const size = width + 'x' + height;
-  const nativeStance = landscape ? 'Goofy' : 'Regular';
   const page = await browser.newPage({
     viewport: { width, height },
     screen: { width, height },
@@ -31,6 +29,7 @@ async function check(width, height) {
     offline: true,
   });
   const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   const errors = [];
   let label = 'initial';
   const capture = (name) =>
@@ -513,7 +512,7 @@ async function check(width, height) {
           await attempt(stance, 'challenge', 'Ollie', first);
           await attempt(
             stance,
-            landscape ? 'challenge' : 'practice',
+            nativeStance === 'Goofy' ? 'challenge' : 'practice',
             'Heelflip',
             first === 'tail' ? 'front' : 'tail',
           );
@@ -555,11 +554,11 @@ async function check(width, height) {
   }
 }
 try {
-  await check(390, 844);
-  await check(844, 390);
+  await check(812, 375, 'Regular');
+  await check(844, 390, 'Goofy');
   if (process.argv.includes('--placement')) {
-    await check(320, 568);
-    await check(568, 320);
+    await check(667, 375, 'Regular');
+    await check(568, 320, 'Goofy');
   }
   if (failures.length) throw new AggregateError(failures, 'Touch regression failures');
   console.log('Touch verification passed.');

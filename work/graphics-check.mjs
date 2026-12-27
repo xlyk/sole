@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 try {
-  const p = await browser.newPage({ viewport: { width: 1440, height: 900 }, offline: true });
+  const p = await browser.newPage({ viewport: { width: 1440, height: 900 }, offline: true, isMobile: true, hasTouch: true });
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   const error = [];
   p.on('console', (m) => {
     if (m.type() === 'error') error.push(m.text().slice(0, 400));
@@ -86,6 +88,7 @@ try {
   await p.click('#detail button:nth-child(1)');
   await key('Escape');
   await key('3');
+  await p.press('body', 'ArrowRight');
   await p.click('#labels button:nth-child(5)');
   await pic('after-flight');
   await snap('v2-tre');
@@ -93,6 +96,7 @@ try {
   await key('b');
   await key('b');
   await key('1');
+  await p.press('body', 'ArrowRight');
   await p.click('#labels button:nth-child(5)');
   await pic('after-sole');
   await snap('v2-flip');
@@ -101,8 +105,8 @@ try {
   await p.reload();
   await enterPractice();
   assert.equal(await p.locator('#skies .active').textContent(), 'Daylight');
-  for (const width of [1024, 815, 731, 640, 480, 390, 355, 320]) {
-    await p.setViewportSize({ width, height: width > 700 ? 768 : width > 460 ? 360 : 844 });
+  for (const width of [1024, 844, 815, 731, 667, 640, 568]) {
+    await p.setViewportSize({ width, height: width >= 1024 ? 768 : width >= 800 ? 390 : 320 });
     await wait(80);
     console.log(
       width,
@@ -112,7 +116,7 @@ try {
         return Math.round(b.left - a.right);
       }),
     );
-    if (width === 390 || width === 640) {
+    if (width === 844 || width === 640) {
       await p.click('#graphics');
       await pic('after-' + width);
       await key('Escape');

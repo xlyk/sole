@@ -1,4 +1,5 @@
 import { boardControls, touchDevice, moveHint } from './thumbs.js';
+import { landscapeFullscreen, requireLandscape } from './orientation.js';
 import { artPreview } from './deck.js';
 import { tracer } from './trace.js';
 import { streetController } from './street.js';
@@ -670,16 +671,18 @@ function toggleFx() {
 async function fullscreen() {
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
-    else await document.documentElement.requestFullscreen();
+    else await landscapeFullscreen();
   } catch {
-    say('Use your browser’s full-screen control.');
+    if (!document.fullscreenElement) say('Use your browser’s full-screen control.');
   }
 }
 // One frame loop serves all three modes. A covered board has no running
 // clock, input, wheel noise or render work. Resume on a fresh timestamp.
 let session = '', queued = '', framePending = false;
+const gate = $('deviceGate');
+let regrip = false;
 function covered() {
-  return !session || !$('modeMenu').hidden || $('instructions').open ||
+  return gate.open || !session || !$('modeMenu').hidden || $('instructions').open ||
     $('settingsPanel').open || document.hidden;
 }
 function schedule() {
@@ -708,12 +711,14 @@ function openModes() {
   if (session) $(session).focus({ preventScroll: true });
 }
 function chooseMode(id) {
-  if (!$('load').hidden) {
+  if (!$('load').hidden || gate.open) {
     queued = id;
     set('status', 'Loading ' + el(id, 'strong').textContent + '…');
     return;
   }
+  queued = '';
   if (session !== id) {
+    regrip = false;
     if (id === 'street') enterStreet();
     else if (session || id === 'challenge') mode(id === 'challenge');
     if (session) $(session).removeAttribute('aria-current');
@@ -809,6 +814,7 @@ $('seek').oninput = (e) => seek(+e.target.value / 1000);
 $('seek').onpointerdown = () => seek(s.t);
 $('seek').onchange = (e) => e.target.blur();
 window.addEventListener('pointerdown', (e) => {
+  if (gate.open) return;
   if (fx) enable(true);
   if (!e.target.closest('.pop,#choose,#graphics')) closePops();
 });
@@ -820,8 +826,12 @@ document.addEventListener('click', e => {
 });
 const canvas = $('ride');
 canvas.onpointerdown = (e) => {
+  if (covered()) return;
   document.body.classList.remove('clean');
-  if (thumbs.down(e)) return;
+  if (thumbs.down(e)) {
+    if (regrip) schedule();
+    return;
+  }
   if (called !== null && e.pointerType === 'touch') return;
   if (inRun) return race.pointer(e);
   if (drawMode) {
@@ -843,6 +853,7 @@ canvas.onpointerdown = (e) => {
   drag = [e.clientX, e.clientY, turn, look, e.pointerId];
 };
 canvas.onpointermove = (e) => {
+  if (covered()) return;
   if (thumbs.move(e)) return;
   if (inRun) return race.move(e);
   if (drawMode) return pencil.move(e);
@@ -855,6 +866,8 @@ canvas.onpointermove = (e) => {
   look = clamp(drag[3] + ((drag[1] - e.clientY) * 1.9) / innerHeight);
 };
 canvas.onpointerup = (e) => {
+  if (covered()) return;
+  if (regrip) schedule();
   if (thumbs.up(e)) return;
   if (!stroke) return;
   const [x, y, u, v] = stroke.line;
@@ -871,6 +884,7 @@ canvas.onpointerup = (e) => {
 };
 canvas.onpointercancel = (e) => thumbs.up(e, true);
 canvas.onlostpointercapture = (e) => {
+  if (regrip) schedule();
   if (thumbs.up(e, true)) return;
   if (e.pointerType === 'touch' && !inRun && !drawMode && drag?.[4] !== e.pointerId) return;
   race.release();
@@ -952,7 +966,7 @@ const acts = {
   },
 };
 window.addEventListener('keydown', (e) => {
-  if (e.metaKey || e.altKey || e.ctrlKey || $('instructions').open || $('settingsPanel').open) return;
+  if (gate.open || e.metaKey || e.altKey || e.ctrlKey || $('instructions').open || $('settingsPanel').open) return;
   if (!$('modeMenu').hidden) {
     if (session && e.code === 'Escape') chooseMode(session);
     return;
@@ -1013,12 +1027,16 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => {
+  if (gate.open) return;
   thumbs.cancel();
   if (inRun) race.blur();
   keys.clear();
   rolling(0, true);
 });
-window.addEventListener('resize', thumbs.cancel);
+window.addEventListener('resize', () => {
+  thumbs.cancel();
+  if (regrip) schedule();
+});
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) suspend();
   else schedule();
@@ -1264,6 +1282,17 @@ function progress(dt, simRate) {
 function tick(now) {
   framePending = false;
   if (covered()) return;
+  // Turning the phone releases both touches. Reproject the board at its
+  // new size, but don't spend the rail's contact grace period on rotation.
+  if (regrip) {
+    if (race.boardPhase() === 'balance' && !thumbs.balance().engaged) {
+      view.draw(s, 0);
+      race.pin(view);
+      thumbs.draw(view);
+      return; // Next finger or resize wakes the loop.
+    }
+    regrip = false;
+  }
   let dt = prevTime ? Math.min(0.063, (now - prevTime) * 0.001) : 0;
   prevTime = now;
   thumbs.update(dt);
@@ -1294,6 +1323,10 @@ function tick(now) {
   if (guides) trace();
   schedule();
 }
+let continueInit;
+function waitForLandscape() {
+  if (gate.open) return new Promise(resolve => { continueInit = resolve; });
+}
 async function init() {
   try {
     record = +localStorage.getItem('sole-pier07-best') || 0;
@@ -1304,6 +1337,7 @@ async function init() {
   // Paint mode art before building the skatepark and warming the shaders.
   await document.fonts.ready;
   await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  await waitForLandscape();
   view = createView(canvas);
   pencil = tracer(s, view, (t) => {
     s.t = t;
@@ -1312,13 +1346,24 @@ async function init() {
   speed(rate);
   refresh();
   await Promise.race([ready, new Promise((r) => setTimeout(r, 4500))]);
+  await waitForLandscape();
   view.draw(s);
   requestAnimationFrame(() => {
     show('load', false);
     $('menuSettings').disabled = false;
-    if (queued) chooseMode(queued);
+    if (!gate.open && queued) chooseMode(queued);
   });
 }
+requireLandscape(() => {
+  regrip = inRun && race.boardPhase() === 'balance';
+  suspend();
+}, () => {
+  continueInit?.();
+  continueInit = null;
+  if (queued && $('load').hidden) chooseMode(queued);
+  prevTime = 0;
+  schedule();
+});
 init().catch((e) => {
   console.error(e);
   set('status', 'This game needs WebGL 2. Open it in Chrome or Safari with graphics acceleration enabled.');

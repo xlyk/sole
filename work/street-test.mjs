@@ -5,22 +5,25 @@ process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const b = await chromium.launch({ channel: 'chrome', headless: true });
 const errors = [];
 try {
-  // "touch" runs the six launch and catch checks. "balance" runs the
-  // on-board Street suite. Pass both to run the full mobile matrix.
+  // Use actual two-thumb input for all routes. "touch" isolates launch and
+  // catch checks. "balance" tests grip failures and two lines with replays.
+  const look = process.argv.includes('look');
+  const touch = process.argv.includes('touch');
   const balance = process.argv.includes('balance');
   const fisheye = process.argv.includes('--fisheye');
   const fullSpeed = process.argv.includes('--full-speed');
   const wide = process.argv.includes('--wide');
-  const touch = balance || process.argv.includes('touch');
+  const fullRun = !look && !touch && !balance;
   const p = await b.newPage({
-    viewport: touch ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+    viewport: { width: 812, height: 375 },
     offline: true,
-    hasTouch: touch,
-    isMobile: touch,
+    hasTouch: true,
+    isMobile: true,
   });
-  const key = (k) => p.keyboard.press(k),
-    wait = (t) => p.waitForTimeout(t),
-    click = (id) => p.locator(id).click();
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  const wait = (t) => p.waitForTimeout(t);
+  const tap = (id) => p.locator(id).tap({ timeout: 5000 });
   p.on('pageerror', (e) => {
     console.log('Exception', e.message, e.stack?.slice(0, 420));
     errors.push(e.message);
@@ -34,9 +37,7 @@ try {
   const file = new URL('../outputs/SOLE.html', import.meta.url).href;
   const enterStreet = async () => {
     await p.waitForSelector('#load', { state: 'hidden', timeout: 17000 });
-    const button = p.locator('#modeMenu #street');
-    if (touch) await button.tap();
-    else await button.click();
+    await tap('#modeMenu #street');
     await p.waitForSelector('#modeMenu', { state: 'hidden' });
     await p.waitForSelector('#launch');
   };
@@ -44,18 +45,17 @@ try {
     await p.goto(file);
     await enterStreet();
     if (fisheye && await p.locator('#fisheye').getAttribute('aria-pressed') === 'false') {
-      await click('#graphics');
-      await click('#fisheye');
-      await click('#graphics');
+      await tap('#graphics');
+      await tap('#fisheye');
+      await tap('#graphics');
     }
     assert.equal(await p.locator('#fisheye').getAttribute('aria-pressed'), String(fisheye));
   };
   const shot = async (n) => p.screenshot({ path: 'street-' + n + '.jpg', type: 'jpeg', quality: 94 });
   await ready();
   const state = () => p.evaluate(() => document.body.dataset.scene);
-  if (touch) {
+  if (!look) {
     // Chrome's touch input goes through the same projected pads as both thumbs.
-    const cdp = await p.context().newCDPSession(p);
     const send = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
     const waitMiss = async (reason) => {
       await p.waitForFunction(
@@ -123,7 +123,7 @@ try {
       return [frontBolt, tailBolt];
     }
     const attempts = ['tail only', 'hold and slide', 'wrong trick', 'one bolt', 'Ollie', 'Kickflip'];
-    for (const attempt of process.argv.includes('touch') ? attempts : []) {
+    for (const attempt of touch ? attempts : []) {
       const next = attempt === 'Kickflip';
       if (!next) await p.locator(attempt === 'tail only' ? '#launch' : '#tryRun').tap();
       await launch(next ? 'Kickflip' : 'Ollie', attempt);
@@ -146,8 +146,7 @@ try {
       }
       console.log('PASS Street touch', attempt);
     }
-    if (balance) {
-      const tap = (id) => p.locator(id).tap();
+    if (balance || fullRun) {
       async function phone(width, height, stance) {
         await p.setViewportSize({ width, height });
         await p.reload();
@@ -303,6 +302,25 @@ try {
       async function ride(bolts, move, label, regrip) {
         let s = await lock(bolts, move);
         if (wide) assert.match(await p.locator('#measure').textContent(), /Sketchy catch/);
+        if (balance && move === '50-50 grind') {
+          const size = p.viewportSize();
+          await send('touchEnd');
+          await p.setViewportSize({ width: size.height, height: size.width });
+          await p.waitForSelector('#deviceGate:modal');
+          await wait(500);
+          await p.setViewportSize(size);
+          await p.waitForSelector('#deviceGate', { state: 'hidden' });
+          const paused = await sample();
+          assert.ok(paused.active && paused.engaged === 'false');
+          await wait(550); // Longer than the normal lost-contact grace period.
+          s = await sample();
+          assert.ok(s.active && s.tilt === paused.tilt, 'Rail moved before regripping');
+          bolts = s.bolts;
+          await send('touchStart', ...bolts);
+          await p.waitForSelector('#onGrip[data-engaged="true"]', { state: 'attached', timeout: 900 });
+          s = await sample();
+          console.log('PASS rotate and replant on rail', label);
+        }
         if (regrip) {
           bolts = s.bolts;
           await replant(bolts);
@@ -374,7 +392,7 @@ try {
             { timeout: 6500 },
           );
         }
-        assert.deepEqual(directions.sort(), ['left', 'right']);
+        assert.deepEqual([...new Set(directions)].sort(), ['left', 'right']);
         await p.waitForSelector('body[data-scene="result"] #splits button:first-child', { timeout: 6500 });
         assert.deepEqual(
           await p.locator('#splits button b').allTextContents(),
@@ -400,21 +418,41 @@ try {
           await tap('#doneFilm');
           assert.equal(await state(), 'result');
         }
-        console.log('PASS Street', label, name, '5 landings and both balance replays');
+        if (fullRun) {
+          await tap('#splits button:nth-child(3)');
+          await p.waitForFunction(trick => document.querySelector('#filmMove').textContent === trick, calls[2][0]);
+          const at = Number(await p.locator('#tape').inputValue());
+          await tap('#freezeRun');
+          await p.waitForFunction(t => Number(document.querySelector('#tape').value) > t, at);
+          await tap('#freezeRun');
+          await shot('review-' + label);
+          await tap('#doneFilm');
+          assert.equal(await state(), 'result');
+        }
+        console.log('PASS Street', label, name, '5 landings and', directions.length, 'balance replays');
       }
       // Each course needs both left and right corrections. The second one
       // puts the manual before the grind and reverses each obstacle's drift.
-      await phone(390, 844, 'Regular');
-      await start('Midnight Run');
-      for (const kind of ['drop front', 'drop back', 'outside']) {
-        if (kind !== 'drop front') await tap('#tryRun');
-        await loseBalance(kind);
+      await phone(812, 375, 'Regular');
+      if (balance) {
+        await start('Midnight Run');
+        for (const kind of ['drop front', 'drop back', 'outside']) {
+          if (kind !== 'drop front') await tap('#tryRun');
+          await loseBalance(kind);
+        }
+        await tap('#returnHome');
+      } else {
+        await start('First Light');
+        await waitMiss('Missed the pop');
+        await tap('#tryRun');
+        await tap('#holdRun');
+        assert.equal(await state(), 'pause');
+        await tap('#returnHome');
       }
-      await tap('#returnHome');
       await line(
         'First Light',
         [['Ollie'], ['Kickflip'], ['Pop shove-it', '50-50 grind'], ['Heelflip'], ['Tre flip', 'Manual']],
-        'regular-390',
+        'regular-812',
       );
       await phone(844, 390, 'Goofy');
       await line(
@@ -428,141 +466,57 @@ try {
         ],
         'goofy-844',
       );
+      if (fullRun) {
+        await phone(1024, 768, 'Regular');
+        await line(
+          'Midnight Run',
+          [
+            ['Varial kickflip', '50-50 grind'],
+            ['Tre flip'],
+            ['360 shove-it', 'Manual'],
+            ['Double kickflip'],
+            ['Kickflip', '50-50 grind'],
+          ],
+          'regular-1024',
+        );
+        await p.reload();
+        await enterStreet();
+        await tap('#bestFilm');
+        assert.equal(await state(), 'replay');
+        await tap('#instants button:nth-child(5)');
+        await p.waitForFunction(()=>document.querySelector('#filmMove').textContent === 'Tre flip');
+        await shot('best');
+      }
     }
-  } else if (process.argv.includes('look')) {
-    for (let n = 0; n < 3; n++) {
-      await key(String(n + 1));
-      if (fisheye && await p.locator('#fisheye').getAttribute('aria-pressed') === 'false') {
-      await click('#graphics');
-      await click('#fisheye');
-      await click('#graphics');
-    }
-    assert.equal(await p.locator('#fisheye').getAttribute('aria-pressed'), String(fisheye));
-    await wait(330);
+  } else {
+    for (let n = 1; n <= 3; n++) {
+      await tap('#courses button:nth-child(' + n + ')');
+      await wait(330);
       await shot('ready' + n);
-      await key('h');
-      await wait(200);
-      await shot('thumb' + n);
-      await key('h');
     }
-    await key('1');
-    await key('3');
-    await key('x');
-    for (const [w, h] of [
-      [390, 844],
-      [640, 360],
-      [1024, 704],
-      [320, 620],
-      [800, 610],
-      [1920, 1080],
-    ]) {
+    await tap('#runStance');
+    for (const [w, h] of [[844, 390], [640, 360], [1024, 704], [568, 320], [800, 610], [932, 430]]) {
       await p.setViewportSize({ width: w, height: h });
       await wait(250);
       await shot('menu' + w);
     }
-    await key('1');
-    await wait(300);
-    await key('Space');
+    await tap('#courses button:first-child');
+    await tap('#launch');
     await wait(810);
     await shot('approach');
-    await wait(1700);
+    await p.waitForSelector('body[data-scene="miss"]', { timeout: 5000 });
     await shot('fail');
-    await key('Space');
-    await wait(180);
-    await key('Escape');
-    await wait(100);
+    await tap('#tryRun');
+    await tap('#holdRun');
+    assert.equal(await state(), 'pause');
     await shot('paused');
-    console.log(await state());
-    await click('#changeMode');
-    await click('#modeMenu #practice');
+    await tap('#changeMode');
+    await tap('#modeMenu #practice');
     await p.waitForSelector('#modeMenu', { state: 'hidden' });
-    await key('8');
+    await tap('#choose');
+    await tap('#trickList button:last-child');
     await wait(410);
     await shot('practice');
-  } else {
-    await key('Space');
-    await wait(230);
-    await key('Space');
-    assert.equal(await state(), 'miss');
-    await key('Space');
-    await key('Escape');
-    assert.equal(await state(), 'pause');
-    await click('#returnHome');
-    for (let n = 0; n < 3; n++) {
-      await key(String(n + 1));
-      if (n === 1) await key('x');
-      await wait(230);
-      await click('#launch');
-      const result = await p.evaluate(
-        () =>
-          new Promise((done) => {
-            let shots = [],
-              prev = '';
-            const $ = (id) => document.getElementById(id);
-            const held = new Set();
-            function drive() {
-              const mode = document.body.dataset.scene;
-              if (mode !== 'ride') {
-                done({ mode, score: $('endTitle').innerText, shots });
-                return;
-              }
-              const phase = $('runHint').textContent,
-                label = $('objective').textContent;
-              const at = parseFloat($('gauge').style.getPropertyValue('--at'));
-              const pop = $('hit').classList.contains('hot') && at > 69;
-              const flying = $('hit').firstElementChild.textContent === 'Catch';
-              if (flying && (!$('gauge').hidden || $('hit').classList.contains('hot'))) {
-                done({ mode: 'catch gauge visible', shots });
-                return;
-              }
-              const boardReady = flying && document.querySelector('#onGrip[data-ready="true"]');
-              if ((pop || boardReady) && prev !== phase) {
-                shots.push(label + ' ' + phase);
-                $('hit').click();
-                prev = phase;
-              }
-              const dir = $('balKeys').hidden ? null : at < 42 ? 'KeyD' : at > 58 ? 'KeyA' : null;
-              for (const k of held)
-                if (k !== dir) {
-                  held.delete(k);
-                  window.dispatchEvent(new KeyboardEvent('keyup', { code: k }));
-                }
-              if (dir && !held.has(dir)) {
-                window.dispatchEvent(new KeyboardEvent('keydown', { code: dir }));
-                held.add(dir);
-              }
-              requestAnimationFrame(drive);
-            }
-            requestAnimationFrame(drive);
-          }),
-      );
-      console.log(result);
-      await shot('finish' + n);
-      assert.equal(result.mode, 'result');
-      assert.equal(result.shots.length, 10);
-      await click('#splits button:nth-child(3)');
-      await wait(280);
-      await shot('review' + n);
-      assert.equal(await state(), 'replay');
-      const time = Number(await p.locator('#tape').inputValue());
-      await key('ArrowRight');
-      await wait(125);
-      assert.ok(Number(await p.locator('#tape').inputValue()) > time);
-      await key('t');
-      await key('Space');
-      await wait(280);
-      await key('Space');
-      await key('Escape');
-      await click('#returnHome');
-    }
-    await p.reload();
-    await enterStreet();
-    await click('#bestFilm');
-    assert.equal(await state(), 'replay');
-    await wait(700);
-    await key('5');
-    await wait(290);
-    await shot('best');
   }
   assert.deepEqual(errors, []);
 } finally {

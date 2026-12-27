@@ -1,3 +1,7 @@
+/* Avoid flashing the selection screen before checking the viewport. */
+html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) body > :not(#deviceGate) {
+  visibility: hidden;
+}
 /* The selection screen is static between interactions. No 3D scene runs under it. */
 .selecting :is(#ride, .grade, #paths, #onGrip, #hud) { visibility: hidden; }
 #modeMenu {
@@ -177,36 +181,10 @@
   #modeChoices button::before { background: linear-gradient(140deg,#08090b75,transparent 32%), linear-gradient(0deg,#070b0efc,#070b0ebd 22%, transparent 62%); }
   .serial { font-size: 5.8vh; }
 }
-@media (orientation: portrait), (max-width: 510px) {
-  #modeMenu {
-    --edge: clamp(16px, 5vw, 46px);
-    --gutter: clamp(9px, 1.6vh, 23px);
-    --inset: clamp(15px, 2.5vh, 36px);
-    padding-block: max(3.9vh, env(safe-area-inset-top)) max(3.4vh, env(safe-area-inset-bottom));
-  }
-  .wordmark > svg { width: 30vw; }
-  #modeChoices { grid-template-columns: 1fr; grid-template-rows: repeat(3,minmax(0,1fr)); }
-  .menuHead { padding: 3.6vh 0 1.9vh; }
-  #modeChoices img { object-position: 50% 43%; }
-  #modeChoices button { --arrow: clamp(34px, 10.25vw, 55px); }
-  .modeCopy { gap: 5px; }
-  .modeCopy strong { font-size: min(13.2vw, 6.3vh); }
-  .modeCopy > span { font-size: clamp(12px, min(3.5vw,1.8vh), 19px); }
-  .go { bottom: var(--inset); }
-  .serial { font-size: clamp(18px,2.85vh,36px); }
-  #modeChoices button::before {
-    background: linear-gradient(135deg,#0b0d1159, transparent 29%),
-      linear-gradient(18deg,#070a0dfa,#080b0e9e 30%,transparent 58%);
-  }
-}
 @media (max-width: 545px) {
   .pier { display:none; }
 }
-@media (max-height: 660px) and (orientation: portrait) {
-  .menuHead { padding: 2vh 0; }
-  .menuHead h1 { font-size: 10px; }
-  .menuTools button { min-width:38px; height:38px; }
-}
+
 
 
 /* The mode name doubles as a way back to the selector. */
@@ -300,7 +278,7 @@
   .option { gap: 11px; }
   #settingsPanel p, .option small { font-size: 12px; }
 }
-@media (max-height: 518px) and (min-width: 515px) {
+@media (max-height: 518px) and (min-width: 470px) {
   #settingsPanel[open] {
     padding: 14px 19px; width: min(94vw, 685px);
     display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px;
@@ -314,21 +292,28 @@
   #settingsPanel p, .option small { font-size: 12px; }
   .option { min-height: 57px; gap: 9px; }
 }
-@media (min-width: 511px) and (orientation: landscape) and (max-width: 720px) {
+@media (max-width: 720px) {
   #modeChoices button { --arrow: 4.3vw; }
   .modeCopy > span { font-size: clamp(10px, 1.68vw, 12px); }
   .modeCopy strong { font-size: 4.95vw; }
   .go { bottom: calc(var(--inset) + 2.26vw + 5px); }
 }
+@media (max-width: 545px) {
+  .modeCopy > span { display: none; }
+  .go { bottom: auto; top: var(--inset); }
+  #modeChoices button { --arrow: 6.2vw; }
+  .serial { font-size: 5.3vw; }
+}
+@media (max-height: 310px) {
+  #settingsPanel[open] { padding: 9px 15px; gap: 5px 15px; }
+  #settingsPanel .option, #settingsPanel #studySettings .option { min-height: 45px; }
+  #settingsPanel p, .option small { font-size: 11px; }
+}
 #modeChoices #street::before {
   background: linear-gradient(145deg,#0a0e197d,transparent 32%),
     linear-gradient(0deg, #080b0efc,#080b0ecc 19%,#090c1110 52%,transparent 63%);
 }
-@media (orientation: portrait) {
-  #modeChoices #street::before {
-    background: linear-gradient(146deg,#080b1075,transparent 29%),linear-gradient(19deg,#080b0efc,#080b0ea3 32%,transparent 65%);
-  }
-}
+
 
 #impact {
   position: absolute; left: 50%; top: 18%;
@@ -407,25 +392,13 @@
   .touch:not(.challenge) .cycle { gap: 9px; }
   .touch:not(.challenge) .cycle button { width: 39px; height: 36px; }
 }
-@media (max-width: 600px) and (orientation: portrait) {
-  /* Use the space vacated by the speed control for the demo and trick stepper. */
-  .touch:not(.study):not(.live):not(.drawing) #picker { display: block; }
-  .touch:not(.study):not(.live):not(.drawing) .cycle { position: absolute; bottom: -55px; left: 0; }
-  .touch:not(.study):not(.live):not(.drawing) .cycle button { width: 42px; height: 42px; }
-  .touch:not(.study):not(.live):not(.drawing) footer .info { align-items: end !important; }
-  .touch:not(.study):not(.live):not(.challenge) .transport { justify-content: flex-end; }
-  .touch:not(.study):not(.live) #play { padding-inline: 17px; }
-}
-@media (max-width: 369px) and (orientation: portrait) {
-  #trackInstructions { left: 10px; max-width: calc(100% - 20px); padding: 8px; gap: 6px; }
-}
 @media (min-width: 511px) and (orientation: landscape) and (max-height: 520px) {
   #studySettings .option { min-height: 68px; }
 }
 
 
 /* Keep every choice below the mode button on short phones. */
-@media (min-width: 490px) and (max-height: 565px) {
+@media (max-height: 565px) {
   #trick #trickList {
     position: fixed;
     top: max(63px, calc(env(safe-area-inset-top) + 52px));
@@ -445,10 +418,5 @@
   }
   #trickList .active { background: #ddff4715; }
 }
-@media (max-width: 490px) and (orientation: portrait) {
-  .challenge #impact { left: 75%; top: max(16%, 103px); }
-  .challenge #impact b { font-size: min(9.3vw,42px); }
-  .challenge #impact span { font-size: 10px; }
-}
-.selecting #hud { display:none; }
 
+.selecting #hud { display:none; }

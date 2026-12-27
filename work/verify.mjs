@@ -8,7 +8,9 @@ const browser = await chromium.launch({
   args: ['--enable-unsafe-swiftshader'],
 });
 try {
-  const p = await browser.newPage({ viewport: { width: 1280, height: 800 }, offline: true });
+  const p = await browser.newPage({ viewport: { width: 1280, height: 800 }, offline: true, isMobile: true, hasTouch: true });
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   const errors = [];
   p.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
@@ -62,31 +64,11 @@ try {
   await choose('challenge');
   await settings('#rates button:last-child');
   assert.equal(await p.locator('#rates button.active').textContent(), '1×');
-  // Respond to the same projected grip state as the rider.
-  for (let i = 0; i < 5; i++) {
-    await p.evaluate(
-      () =>
-        new Promise((r) => {
-          const e = document.getElementById('play'),
-            s = document.getElementById('onGrip');
-          e.click();
-          function frame() {
-            if (s.dataset.ready === 'true') {
-              e.click();
-              r();
-            } else requestAnimationFrame(frame);
-          }
-          requestAnimationFrame(frame);
-        }),
-    );
-    await p.waitForFunction(() => document.getElementById('seek').value === '1240', {}, { timeout: 3800 });
-    console.log('land', i, await p.locator('#goal').textContent(), await p.locator('#points').textContent());
-    assert.match(await p.locator('#phase').textContent(), /Perfect|Clean/);
-  }
-  await p.screenshot({ path: 'win.jpg', quality: 89 });
+  // A keyboard on a tablet must not substitute for either thumb.
+  await p.waitForSelector('#thumbPads:not([hidden])');
   await key('Space');
-  await p.waitForFunction(() => document.getElementById('seek').value === '1240', {}, { timeout: 4500 });
-  assert.equal(await p.locator('#phase').textContent(), 'Too late');
+  await wait(160);
+  assert.equal(await p.locator('#seek').inputValue(), '0');
   await choose('practice');
   await key('1');
   await key('ArrowRight');
@@ -96,15 +78,15 @@ try {
   await key('3');
   await key('x');
   await key('g');
-  await p.setViewportSize({ width: 390, height: 844 });
+  await p.setViewportSize({ width: 844, height: 390 });
   await wait(300);
   await p.screenshot({ path: 'mobile-guide.jpg', quality: 90 });
   await key('g');
   await key('x');
   await key('1');
   for (let [width, height] of [
-    [320, 640],
-    [375, 812],
+    [568, 320],
+    [812, 375],
     [640, 360],
     [790, 600],
     [1024, 680],

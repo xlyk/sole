@@ -1,0 +1,179 @@
+/* The gate sits above the game, including any open Settings or Help dialog. */
+#deviceGate {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: #0c1013;
+  color: #f9faf6;
+  overscroll-behavior: contain;
+}
+#deviceGate::backdrop { background: #0c1013; backdrop-filter: none; }
+[data-gate="rotate"] .desktopOnly, [data-gate="desktop"] .rotateOnly { display: none; }
+
+.deviceFrame {
+  --edge: clamp(24px, 6.3vw, 138px);
+  --vertical: clamp(22px, 6.3vh, 84px);
+  position: relative;
+  isolation: isolate;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: min(5vw, 4vh);
+  padding: max(var(--vertical), env(safe-area-inset-top)) max(var(--edge), env(safe-area-inset-right))
+           max(var(--vertical), env(safe-area-inset-bottom)) max(var(--edge), env(safe-area-inset-left));
+}
+.devicePier, .deviceFrame::before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+}
+.devicePier {
+  object-fit: cover;
+  object-position: center 29%;
+}
+.deviceFrame::before {
+  content: '';
+  z-index: -1;
+  background:
+    linear-gradient(95deg, #0a0e12fa, #0a0e12e6 23%, #0a0e1299 42%, transparent 73%),
+    linear-gradient(0deg, #0b10177a, transparent 50%);
+}
+.deviceBrand, .deviceBrand span, .deviceTag, .deviceScan { display: flex; align-items: center; }
+.deviceBrand { gap: 18px; }
+.deviceBrand > svg { width: clamp(106px, 11vw, 186px); }
+.deviceBrand span {
+  gap: 6px;
+  height: 1.9em;
+  padding-left: 16px;
+  border-left: 1px solid #fff7;
+  font-size: clamp(10px, 1vw, 15px);
+  font-weight: 850;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+}
+.deviceBrand span svg { width: 1.4em; color: var(--lime); }
+.devicePanel { margin-block: auto; }
+.deviceTag {
+  gap: .85em;
+  font-size: clamp(10px, 1vw, 17px);
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: .16em;
+  margin-bottom: min(2.5vh, 24px);
+}
+.deviceTag::before {
+  content: '';
+  width: 21px;
+  height: 1em;
+  transform: skew(-24deg);
+  background: repeating-linear-gradient(to right, var(--lime) 0 5px, transparent 5px 8px);
+}
+#deviceTitle {
+  margin: 0;
+  font: italic 900 min(12vw, 17vh, 216px)/.86 Barlow, Impact, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: -.018em;
+}
+#deviceTitle em { display: block; color: var(--lime); }
+.devicePanel p {
+  font-size: clamp(15px, min(1.48vw, 2.5vh), 26px);
+  font-weight: 560;
+  line-height: 1.38;
+  margin: 0;
+  max-width: 15em;
+  text-wrap: pretty;
+}
+.deviceScan { gap: clamp(18px, 2vw, 42px); margin-top: min(5.5vh, 54px); }
+.deviceQR {
+  flex: none;
+  width: clamp(134px, min(16vw, 21vh), 240px);
+  aspect-ratio: 1;
+  padding: 4px;
+  border-radius: 12px;
+  background: white;
+  color: black;
+}
+.deviceQR :is(svg, img) { display: block; width: 100%; height: 100%; }
+.deviceURL {
+  display: inline-block;
+  margin-top: .9em;
+  color: var(--lime);
+  font-size: clamp(14px, min(1.18vw, 2vh), 20px);
+  font-weight: 700;
+  -webkit-user-select: all;
+  user-select: all;
+  cursor: text;
+}
+.deviceMotion {
+  width: clamp(88px, min(29vw, 14vh), 180px);
+  margin-bottom: min(3.2vh, 34px);
+  filter: drop-shadow(0 3px 16px #0006);
+}
+.devicePhone { transform-origin: center; transform: rotate(90deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .devicePhone { animation: turnPhone 3.3s cubic-bezier(.35,0,.18,1) infinite; }
+  @keyframes turnPhone {
+    0%, 14% { transform: rotate(0); }
+    47%, 88% { transform: rotate(90deg); opacity: 1; }
+    93% { transform: rotate(90deg); opacity: 0; }
+    94% { transform: rotate(0); opacity: 0; }
+    100% { transform: rotate(0); opacity: 1; }
+  }
+}
+#turnScreen {
+  margin-top: min(3.4vh, 30px);
+  min-height: 46px;
+  background: #ffffff0d;
+  border: 1px solid #ffffff66;
+  border-radius: 30px;
+  padding: 0 22px;
+  font-size: 15px;
+}
+
+@media (orientation: portrait), (max-width: 640px) {
+  .deviceFrame { --edge: 6.8vw; --vertical: 5.6vh; }
+  .deviceFrame::before {
+    background: linear-gradient(180deg, #0a0e12bb, transparent 23%, #0a0e1244 35%, #0a0e12ed 65%, #0a0e12 100%);
+  }
+  .devicePanel { margin-bottom: 0; }
+  #deviceTitle { font-size: min(20.5vw, 11vh, 144px); }
+  .deviceScan { gap: min(4vw, 28px); margin-top: 4vh; }
+  .deviceQR { width: clamp(116px, 31vw, 200px); }
+  .deviceURL { font-size: clamp(11px, 3.2vw, 17px); overflow-wrap: anywhere; }
+  .devicePanel p { font-size: clamp(13px, 3.7vw, 22px); }
+}
+[data-gate="rotate"] .devicePanel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin: auto 0 2vh;
+}
+[data-gate="rotate"] #deviceTitle { font-size: min(15.4vw, 10vh, 124px); }
+[data-gate="rotate"] .devicePanel p {
+  margin-top: min(2.8vh, 28px);
+  font-size: clamp(14px, min(4.2vw, 2.45vh), 22px);
+  font-weight: 500;
+  max-width: 20em;
+  text-wrap: balance;
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .deviceFrame { --vertical: min(5vh, 20px); --edge: 5vw; }
+  .deviceFrame::before { background: linear-gradient(95deg, #0a0e12f7, #0a0e12a8 49%, transparent 90%); }
+  .deviceBrand > svg { width: 92px; }
+  .deviceTag { display: none; }
+  .deviceScan { margin-top: 4vh; }
+  .deviceQR { width: min(30vw, 36vh); }
+  .devicePanel p { font-size: clamp(13px, 3.9vh, 17px); }
+  .deviceURL { font-size: clamp(12px, 3.5vh, 15px); }
+  #deviceTitle { font-size: min(12vw, 16vh); }
+}

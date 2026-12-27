@@ -1201,7 +1201,7 @@ header {
 }
 
 /* Let both swipe arrows clear the controls on short landscape phones. */
-@media (min-width: 520px) and (max-height: 360px) {
+@media (max-height: 360px) {
   .touch:not(.study):not(.live) footer {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1238,4 +1238,9 @@ header {
     font-size: 13px;
     padding: 0 10px;
   }
+}
+@media (max-width: 545px) and (max-height: 360px) {
+  /* Leave the tail arrow clear. The strokes and catch still use board cues. */
+  .touch:not(.study):not(.live):not(.challenge) #coach { display: none; }
+  .touch:not(.study) #choose { font-size: 26px; }
 }

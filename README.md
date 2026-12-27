@@ -2,13 +2,15 @@
 
 A first-person skateboarding game for two thumbs. Snap the tail, flick the deck, then watch for the grip tape to come back around. Catch it with one thumb on each half of the board.
 
-**[Play SOLE](https://xlyk.github.io/sole/)** in a browser with WebGL 2. To play offline, [download SOLE.html](https://github.com/xlyk/sole/raw/refs/heads/main/outputs/SOLE.html) and open the file. It includes all textures, fonts and audio.
+**[Play SOLE](https://xlyk.github.io/sole/)** on a multitouch phone or tablet in landscape. Open the link on a computer to scan a QR code with your phone. To play offline, [download SOLE.html](https://github.com/xlyk/sole/raw/refs/heads/main/outputs/SOLE.html) and open the file. It includes all textures, fonts and audio.
 
 ![Mode selection, a kickflip in Practice and the speed controls](outputs/SOLE-modes.jpg)
 
 - **Practice** lets you slow down eight tricks, follow each shoe and try the catch yourself.
 - **Street** takes you across three routes. Keep your thumbs on the board to balance grinds and manuals.
 - **Challenge** calls five tricks in a row and scores your catches.
+
+Turning your device upright pauses the game. Turn it sideways to resume. If you were balancing, put both thumbs back on the board to continue.
 
 Choose regular or goofy stance. For a view of your feet and the next obstacle together, turn on [Fisheye view](outputs/SOLE-comparison.jpg) in the sun menu.
 

@@ -5,10 +5,16 @@ import assert from 'node:assert/strict';
 const browser = await chromium.launch({ channel:'chrome', headless:true });
 const errors = [];
 const game = new URL('../outputs/SOLE.html#street', import.meta.url).href;
-async function phone() {
+const landscape = {width:844, height:390};
+const portrait = {width:390, height:844};
+async function device(viewport, points = 5) {
   const p = await browser.newPage({
-    isMobile:true, hasTouch:true, offline:true, viewport:{width:390, height:844}, deviceScaleFactor:1,
+    isMobile:points>0, hasTouch:points>0, offline:true, viewport, deviceScaleFactor:1,
   });
+  if (points) {
+    const cdp = await p.context().newCDPSession(p);
+    await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:points});
+  }
   p.setDefaultTimeout(7000);
   p.on('pageerror', e => errors.push(e.message));
   p.on('console', m => {
@@ -17,17 +23,52 @@ async function phone() {
   });
   return p;
 }
+async function checkGate(page, reason) {
+  await page.waitForSelector('#deviceGate:modal');
+  assert.equal(await page.evaluate(()=>document.documentElement.dataset.gate), reason);
+  await page.keyboard.press('Escape');
+  assert.ok(await page.locator('#deviceGate:modal').isVisible(), 'Escape dismissed the device requirement');
+}
 try {
-  const p = await phone();
+  for (const points of [0,1]) {
+    const unsupported = await device(points ? landscape : {width:1440,height:900},points);
+    await unsupported.goto(game);
+    await checkGate(unsupported, 'desktop');
+    await unsupported.waitForSelector('#deviceGate .deviceQR svg');
+    await unsupported.close();
+  }
+
+  const p = await device(portrait);
   const tap = id => p.locator('#' + id).tap();
   const visible = id => p.locator('#' + id).isVisible();
+  const time = () => p.locator('#seek').inputValue().then(Number);
+  async function turnBack() {
+    await p.setViewportSize(landscape);
+    await p.waitForSelector('#deviceGate', {state:'hidden'});
+  }
+  async function checkRotation(read) {
+    await p.setViewportSize(portrait);
+    await checkGate(p,'rotate');
+    const at = await read();
+    await p.waitForTimeout(450);
+    assert.equal(await read(),at,'Game advanced behind the rotate prompt');
+    await turnBack();
+    return at;
+  }
   await p.goto(game);
+  await checkGate(p,'rotate');
+  await p.keyboard.press('Space');
+  await p.waitForTimeout(300);
+  assert.equal(await time(),0);
+  await turnBack();
   await p.waitForSelector('#load', {state:'hidden',timeout:25000});
   assert.ok(await visible('modeMenu') && !(await visible('ride')));
   assert.equal(await p.locator('#modeChoices button').count(),3);
   await tap('menuSettings');
   await tap('rates button:nth-child(3)');
   await tap('guides');
+  await checkRotation(time);
+  assert.ok(await visible('settingsPanel'), 'Rotation dismissed the open settings panel');
   await tap('settingsDone');
   await tap('practice');
   await p.waitForSelector('#flickRing');
@@ -42,8 +83,10 @@ try {
   await tap('changeMode');
   await tap('practice');
   await tap('play');
-  const time = () => p.locator('#seek').inputValue().then(Number);
   await p.waitForFunction(()=>Number(document.querySelector('#seek').value)>150);
+  const demoPause = await checkRotation(time);
+  assert.ok(demoPause > 0);
+  await p.waitForFunction(at=>Number(document.querySelector('#seek').value)>at,demoPause);
   for (const [open,close] of [['settings','settingsDone'],['changeMode','practice'],['help','close']]) {
     await tap(open);
     const at = await time();
@@ -53,7 +96,7 @@ try {
     await p.waitForFunction(at=>Number(document.querySelector('#seek').value)>at,at);
   }
   await tap('rideAgain');
-  for (const [width,height] of [[844,390],[568,320],[320,568],[390,844]]) {
+  for (const [width,height] of [[568,320],[667,375],[1024,768],[844,390]]) {
     await p.setViewportSize({width,height});
     await tap('changeMode');
     for (const name of ['practice','street','challenge']) assert.ok(await visible(name));
@@ -73,18 +116,23 @@ try {
   await tap('street');
   await tap('launch');
   await p.waitForFunction(()=>document.body.dataset.scene==='ride');
+  const readDistance = () => p.locator('#measure').textContent();
+  await p.waitForFunction(()=>document.querySelector('#measure').textContent.includes('m'));
+  const streetPause = await checkRotation(readDistance);
+  await p.waitForFunction(d=>document.querySelector('#measure').textContent!==d,streetPause);
+  assert.equal(await p.evaluate(()=>document.body.dataset.scene),'ride');
   await tap('settings');
-  const distance = await p.locator('#measure').textContent();
+  const distance = await readDistance();
   await p.waitForTimeout(450);
   assert.equal(await p.locator('#measure').textContent(),distance);
   await tap('settingsDone');
   await p.waitForFunction(d=>document.querySelector('#measure').textContent!==d,distance);
-  console.log('PASS menu pause, demo, controls, Settings and Street');
+  console.log('PASS desktop handoff, rotate gate, pause and resume, demo, controls, Settings and Street');
   await p.close();
 
   // Synthetic clock for repeatable load windows. Wall-clock throughput is
   // separately measured with the real browser clock.
-  const a = await phone();
+  const a = await device(landscape);
   await a.addInitScript(()=>{
     const pending=[];
     let t=0;

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 process.chdir(new URL('.', import.meta.url).pathname);
 const b = await chromium.launch({ channel: 'chrome', headless: true });
 try {
-  const p = await b.newPage({ viewport: { width: 1360, height: 850 }, offline: true });
+  const p = await b.newPage({ viewport: { width: 1360, height: 850 }, offline: true, isMobile: true, hasTouch: true });
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   const key = (k) => p.keyboard.press(k),
     wait = (t) => p.waitForTimeout(t);
   const errors = [];
@@ -64,7 +66,7 @@ try {
     }
   }
   await key('3');
-  await p.setViewportSize({ width: 390, height: 844 });
+  await p.setViewportSize({ width: 844, height: 390 });
   await wait(270);
   await pic('phone');
   await p.setViewportSize({ width: 1440, height: 900 });
