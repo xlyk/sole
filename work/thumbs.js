@@ -65,7 +65,7 @@ function layout(view, s) {
     end = project(0.393),
     mid = project(0);
   const axis = unit([nose[0] - end[0], nose[1] - end[1]]);
-  const heel = !!s.goofy !== !!s.fisheye ? [-axis[1], axis[0]] : [axis[1], -axis[0]];
+  const heel = s.goofy ? [-axis[1], axis[0]] : [axis[1], -axis[0]];
   const length = dist(nose, end);
   const half = dist(project(0, 0.105), mid);
   const start = project(-0.129),

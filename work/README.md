@@ -8,7 +8,7 @@ Hold your phone or tablet sideways. SOLE checks for a coarse pointer and support
 
 Turning upright pauses the current session. Turn sideways again to resume. If you were grinding or doing a manual, place one thumb on each half of the board to resume balancing. If the rotate screen stays up, disable your device’s rotation lock. On supported browsers, **Try fullscreen** requests landscape orientation.
 
-**Fisheye view** is optional. Tap the sun icon and switch it on to see both feet and the next obstacle at the same time. Regular rolls left to right. Goofy rolls right to left. Your thumb targets follow the board in each stance. The game remembers this choice on the device when browser storage is available. Switch it off in the same menu for the original camera.
+**Fisheye view** is optional. Tap the sun icon and switch it on to see both feet and the next obstacle at the same time. Regular keeps the left foot forward and Goofy keeps the right foot forward. The ground scrolls left to right in Regular and right to left in Goofy. Your thumb targets follow the board in each stance. The game remembers this choice on the device when browser storage is available. Switch it off in the same menu for the original camera.
 
 **New to the controls?** Tap **First ollie** in Practice. Use both arrows and lift both thumbs. The lesson pauses the first ollie when the grip is ready. Touch both halves to finish the guided catch. Your next ollie runs without the pause at your selected speed. Keep the same tail snap and change the front slide to a flick for the kickflip. You can skip any time or restart the lesson in Settings.
 

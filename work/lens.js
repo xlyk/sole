@@ -8,7 +8,7 @@ const midY = 0.46;
 const heightScale = (x, strength) => 1 + strength * (0.01 + 0.085 * x * x);
 
 export function createLens() {
-  // shape = stance, horizontal scale, vertical scale, extra angle ahead
+  // shape = screen direction of travel, horizontal scale, vertical scale, extra angle ahead
   // frame = barrel curvature, optical axis, enclosing frustum half-extents
   const shape = new Vector4(), frame = new Vector4();
   const ahead = new Vector3(), axis = new Vector3(), aim = new Vector3(), up = new Vector3();
@@ -28,7 +28,10 @@ export function createLens() {
     const edge = 0.5 + offset * strength;
     const height = 0.5 + (0.5 - midY) * strength;
     const cross = slope / aspect;
-    shape.set(sign, slope, cross, strength * (1.532 - Math.atan(edge * slope)));
+    // Open the wider field on the nose side without reflecting the rider.
+    // Regular leads to screen left, goofy to screen right. Both the shader
+    // and screen() use this same direction for the forward arc.
+    shape.set(-sign, slope, cross, strength * (1.532 - Math.atan(edge * slope)));
 
     // Bound the four corners of the curved image. A single perspective
     // render covers every ray, including outside corners on tall phones.

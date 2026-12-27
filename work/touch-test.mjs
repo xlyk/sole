@@ -75,7 +75,7 @@ async function check(width, height, nativeStance) {
     assert.ok(!(await page.locator('#timeline').isVisible()), 'Timeline must stay in Watch');
     assert.ok(!(await page.locator('#zone').isVisible()), 'Catch should use the projected grip');
   }
-  async function padsFor(stance, name) {
+  async function padsFor(stance, name, wide = fisheye) {
     await waitUntil(
       (name) =>
         document.querySelector('#name').textContent.trim() === name &&
@@ -114,8 +114,8 @@ async function check(width, height, nativeStance) {
     }
     const [tail, front] = projected.map((p, i) => point(i + 1, ...p.start));
     const [snap, flick] = projected.map((p, i) => point(i + 1, ...p.end));
-    assert.equal(tail.x > front.x, (stance === 'Regular') !== fisheye, 'Wrong stance or lens direction');
-    if (fisheye) assert.ok(Math.abs(tail.x - front.x) > Math.abs(tail.y - front.y), 'Board must roll across the screen');
+    assert.equal(tail.x > front.x, stance === 'Regular', 'Lens must preserve the lead foot');
+    if (wide) assert.ok(Math.abs(tail.x - front.x) > Math.abs(tail.y - front.y), 'Board must roll across the screen');
     return { tail, front, snap, flick };
   }
   async function chooseMode(mode, initial = false) {
@@ -298,6 +298,8 @@ async function check(width, height, nativeStance) {
     });
     const snapshotData = await snapshot.jsonValue();
     const { front, back } = snapshotData;
+    assert.equal(front[0] < back[0], (await text('#stance')).includes('Regular'),
+      'The front catch must stay under the lead foot after a flip or spin');
     assert.equal(front[2], 'ride', 'Blocked front catch target');
     assert.equal(back[2], 'ride', 'Blocked rear catch target');
     assert.ok(Math.hypot(front[0] - back[0], front[1] - back[1]) > 42, 'Catch pads overlap');
@@ -536,6 +538,22 @@ async function check(width, height, nativeStance) {
     await chooseMode('practice', true);
     assert.equal(await page.locator('#fisheye').getAttribute('aria-pressed'), 'false');
     if (fisheye) {
+      // Test a live lens change in both stances as well as the saved setting.
+      for (const stance of ['Regular', 'Goofy']) {
+        if (!(await text('#stance')).includes(stance)) await tap('#stance');
+        for (const enabled of [false, true, false]) {
+          if ((await page.locator('#fisheye').getAttribute('aria-pressed')) !== String(enabled)) {
+            await tap('#graphics');
+            await tap('#fisheye');
+            await tap('#graphics');
+          }
+          assert.ok((await text('#stance')).includes(stance));
+          const { front, tail, flick } = await padsFor(stance, 'Kickflip', enabled);
+          assert.equal(front.x < tail.x, stance === 'Regular');
+          const cross = (front.x - tail.x) * (flick.y - front.y) - (front.y - tail.y) * (flick.x - front.x);
+          assert.equal(cross < 0, stance === 'Regular', 'Heel-side direction changed with the lens');
+        }
+      }
       await tap('#graphics');
       await tap('#fisheye');
       await tap('#graphics');

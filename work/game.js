@@ -1451,7 +1451,7 @@ function tick(now) {
   }
   let dt = prevTime ? Math.min(0.063, (now - prevTime) * 0.001) : 0;
   prevTime = now;
-  orientSound(s.goofy, s.fisheye && !s.line?.feetOnly);
+  orientSound(s.goofy);
   thumbs.update(dt);
   if (inRun || drawMode) {
     if (inRun) {

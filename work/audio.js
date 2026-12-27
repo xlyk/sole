@@ -269,8 +269,8 @@ function play(key, delay, amount, side, rate = 1, scale = true) {
   src.start(ctx.currentTime + delay / (scale ? dilation : 1));
 }
 let frontPan = -0.45;
-export function orientSound(goofy, fisheye) {
-  frontPan = !!goofy !== !!fisheye ? 0.45 : -0.45;
+export function orientSound(goofy) {
+  frontPan = goofy ? 0.45 : -0.45;
 }
 export function sound(what) {
   if (!enabled) return;

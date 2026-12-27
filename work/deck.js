@@ -1914,11 +1914,8 @@ export function createDeck() {
   plank(skate, rand);
   trucks(skate, rand);
   wheels(skate, rand);
-  const [base, grip] = skate.children;
-  skate.userData.setArt = (index, fisheye = false) => {
-    // Both plywood faces are symmetric across their width. Keep their
-    // ink readable when the horizontal camera swaps the rider's side.
-    base.scale.z = grip.scale.z = fisheye ? -1 : 1;
+  const [base] = skate.children;
+  skate.userData.setArt = (index) => {
     base.material.userData.printArt?.(artIndex(index));
   };
   return skate;

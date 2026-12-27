@@ -122,9 +122,6 @@ export function createView(canvas) {
     }
     const frontSign = goofy ? -1 : 1;
     fisheye = !!s.fisheye && !s.line?.feetOnly;
-    // Reverse the rider’s side of the board for the horizontal lens.
-    // Counter-reflect the eye so the park and its signs stay right-handed.
-    skater.scale.z = camera.scale.x = fisheye ? -1 : 1;
     const line = s.line;
     if (!probe && !s.photo && quality === 0)
       adapt(dt, !push && (t === 0 || t >= 1.2) && !line?.balancing && !line?.grind && !line?.manual);
@@ -161,7 +158,7 @@ export function createView(canvas) {
     if (s.reverse !== (s.settle === 1 && s.push > 0 && tricks[idx].spin === 1)) deck.rotateY(Math.PI);
     const breathing = 0.003 * Math.sin(idle * 1.67);
     if (!probe) {
-      deck.userData.setArt(s.art || 0, fisheye);
+      deck.userData.setArt(s.art || 0);
 
       rider.update(goofy ? back : front, goofy ? front : back, hipY + breathing, lean + shift * 0.052);
       deck.userData.roll(dist);
