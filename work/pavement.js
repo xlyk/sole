@@ -187,7 +187,10 @@ function reflections(renderer, scene, floor) {
   }
   return { texture: rt.texture, transform, area, capture };
 }
-const mirrorSample = `
+const pavementHelpers = `
+ float paintBand(float distanceToLine, float halfWidth, float pixelWidth){
+   return clamp(.5+(halfWidth-distanceToLine)/pixelWidth,0.,min(1.,2.*halfWidth/pixelWidth));
+ }
  uniform vec4 mirrorArea;
  // Reproduce CLAMP_TO_EDGE at the active viewport's outer texel centers.
  vec3 reflected(vec2 uv){
@@ -213,16 +216,38 @@ const paintShader = `
  float pixel=max(.0006,fwidth(f)*.72);
  float seam=smoothstep(.003-pixel,.003+pixel,f+.003*d);
  float bevel=(1.-smoothstep(.004-pixel,.006+pixel,f+.006*w))*seam;
- float chips=smoothstep(-.195,.001,d+.39*w+.65*hv2.g+.38*hv3.g);
- float line=abs(p.y+.417+.01*sin(p.x*.43)+.008*w+.004*d);
- float lineB=abs(abs(p.y)-11.35);
+ // Filter each marking across its own axis, including subpixel stripes.
+ vec2 span=max(vec2(.00025),fwidth(p)*1.5);
+ float edge=p.y+.417+.01*sin(p.x*.43)+.008*w+.004*d;
+ float line=abs(edge);
  float lane=abs(abs(p.y)-6.9+.006*d);
- float end=abs(abs(p.x)-23.5);
- float dash=step(1.35,mod(p.x-.71,3.2));
- float paint=1.-smoothstep(.048-pixel,.048+pixel,min(min(min(line,abs(line-.085)+.035),lineB),end));
- float white=max(ink.r,(1.-smoothstep(.033-pixel,.033+pixel,lane))*dash);
- diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.91,.47,.053)*(.86+varg),paint*chips*.89);
- diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.7,.6)*(.84+varg),white*chips*.74);
+ float dash=abs(mod(p.x-.71,3.2)-2.275);
+ float pin=abs(line-.085);
+ float paint=max(paintBand(line,.048,span.y),paintBand(pin,.013,span.y));
+ paint=max(paint,paintBand(abs(abs(p.y)-11.35),.048,span.y));
+ paint=max(paint,paintBand(abs(abs(p.x)-23.5),.048,span.x));
+ float white=max(ink.r,paintBand(lane,.033,span.y)*paintBand(dash,.925,span.x));
+ // Streaks run along the pier. Broaden the coverage transition where
+ // several chips fall inside one pixel, keeping larger flakes distinct.
+ vec2 streakUV=p*vec2(.135,1.73);
+ vec2 streakDx=dFdx(streakUV),streakDy=dFdy(streakUV);
+ float marking=max(paint,white);
+ float drag=marking>0. ? textureGrad(grit,streakUV,streakDx,streakDy).g-.50 : 0.;
+ float coat=.63*d+.40*w+.69*hv2.g+.38*hv3.g+.35*drag;
+ float spread=.086+min(.132,.48*fwidth(coat));
+ float chips=smoothstep(-.117-spread,-.117+spread,coat);
+ float binder=marking*chips;
+ // Tilt the normal along the raised paint edge. Fade the relief
+ // once the 2.4 mm bevel becomes too narrow to resolve.
+ float rim=min(line-.048,pin-.013);
+ float facing=sign(edge)*(line<.06 ? 1. : sign(line-.085));
+ float lip=facing*(1.-smoothstep(.0,.0024,abs(rim)))*chips;
+ lip*=.14*(1.-smoothstep(.001,.004,span.y));
+ float chalk=1.-smoothstep(-.148,.026,coat);
+ float pigment=.872+.68*varg+.37*drag;
+ vec3 yellow=mix(vec3(.90,.47,.054),vec3(.69,.424,.117),chalk);
+ diffuseColor.rgb=mix(diffuseColor.rgb,yellow*pigment,paint*chips*.89);
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.7,.6)*pigment,white*chips*.74);
  diffuseColor.rgb*=.21+.66*seam+.17*smoothstep(0.,.055,f)+.21*bevel;
  diffuseColor.rgb*=1.-.54*ink.g-.68*ink.b;
  vec2 patchCell=(p-vec2(7.52,.186))*vec2(2.76,3.2)+vec2(hv.b,hv2.g)*1.18;
@@ -373,22 +398,25 @@ export function pavement(scene, renderer, footprint) {
       lampDeclarations +
       `uniform vec4 lampHeads[${pierLamps.length}];\n` +
       'varying vec3 wp;uniform sampler2D grit,terrain,stripe,mirrorImage;uniform float wet,night,mirrorOn,rain,clock;uniform mat4 mirrorTransform;\n' +
-      mirrorSample +
+      pavementHelpers +
       s.fragmentShader
         .replace('#include <color_fragment>', paintShader)
         .replace(
           '#include <roughnessmap_fragment>',
           `
      #include <roughnessmap_fragment>
-     roughnessFactor=mix(clamp(.22+roughnessFactor*.78+d*.33,.48,.94),.119+abs(d)*.33,film);
+     // Exposed concrete scatters more light than the dry paint.
+     float matte=clamp(.22+roughnessFactor*.78+d*.33,.48,.94);
+     matte=mix(matte,.48+.18*chalk+.21*w,binder);
+     roughnessFactor=mix(matte,.119+abs(d)*.33,film);
    `,
         )
         .replace(
           '#include <normal_fragment_maps>',
           `
      #include <normal_fragment_maps>
-     normal=normalize(mix(normal,nonPerturbedNormal,pool*.952));
-     normal=normalize(normal+mat3(viewMatrix)*vec3(ripple.x,0.,ripple.y)*.078);
+     normal=normalize(mix(normal,nonPerturbedNormal,mix(.34*binder,.952,pool)));
+     normal=normalize(normal+mat3(viewMatrix)*vec3(ripple.x*.078,0.,ripple.y*.078+lip*(1.-film)));
    `,
         )
         .replace(
