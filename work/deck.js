@@ -1823,11 +1823,17 @@ function wheelArt(rand) {
       const fleck = (m[k + 1] - 128) * 0.024;
       const patch = (m[k + 2] - 128) * 0.019;
       const tread = inner ? 0 : sat((r - 87) / 7) * sat((126 - r) / 6);
-      const contact = sat(1 - Math.abs(r - 106 + patch * 1.3) / 19);
+      // On the rolling surface each millimetre spans 1.9 radial units.
+      // A flat, road-stained crown blends into less worn ivory shoulders.
+      const across = Math.abs(r - 107 + 3.3 * patch + 1.2 * dirt);
+      const pressure = sat((18 - across) / 7);
+      const contact = pressure * pressure * (3 - 2 * pressure);
       const edge = sat((r - 74) / 13);
       const track = groove[Math.max(0, Math.min(79, Math.floor((r - 87) * 2)))];
+      // Narrow streaks of clean urethane where a slide has scrubbed the road film off.
+      const scrub = sat(1 - Math.abs(across - 7) / 3.5) * sat(0.45 - dirt + 0.4 * fleck);
       const pit = sat((grit + fleck * 0.69 + patch * 0.35 - 0.92) * 3.3);
-      const shoulder = sat(1 - Math.abs(r - 82) / 4);
+      const shoulder = sat(1 - Math.abs(r - 83) / 4);
       const mould = inner ? sat(1 - Math.abs(r - 68) * 0.67) + 0.78 * sat(1 - Math.abs(r - 60) * 1.1) : 0;
       const dust = sat(((inner ? 58 : 51) - r) / 15);
       const seal = inner ? sat(1 - Math.abs(r - 51) * 0.355) : 0;
@@ -1838,16 +1844,17 @@ function wheelArt(rand) {
       const body = 1 - 0.05 * dirt - 0.06 * grit - 0.26 * mould - 0.37 * dust - 0.085 * edge - 0.35 * seal;
       const band =
         1 -
-        0.18 * contact -
-        0.098 * patch -
+        0.444 * contact +
+        0.28 * scrub -
+        0.178 * patch -
         0.072 * dirt -
         0.086 * grit +
         0.133 * track +
         0.057 * lathe -
         0.46 * pit;
       for (let ch = 0; ch < 3; ch++) {
-        const face = p[k + ch] * body * (1 - wear) + (213 - 18 * ch) * wear + shoulder * 9;
-        p[k + ch] = face * (1 - tread) + (194 - 14 * ch) * tread * band;
+        const face = p[k + ch] * body * (1 - wear) + (213 - 18 * ch) * wear + shoulder * 23;
+        p[k + ch] = face * (1 - tread) + (194 - (14 - 6 * contact) * ch) * tread * band;
       }
       relief[q] =
         0.023 * grit -
@@ -1861,8 +1868,9 @@ function wheelArt(rand) {
         18 * grit +
         16 * dirt +
         11 * edge +
-        41 * dust +
-        tread * (36 - 57 * contact + 37 * pit + 18 * patch);
+        41 * dust -
+        29 * shoulder +
+        tread * (36 - 79 * contact + 34 * scrub + 37 * pit + 18 * patch);
     }
   c.putImageData(img, 0, 0);
   return finish(c, 1.45);
