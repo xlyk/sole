@@ -986,12 +986,29 @@ function bottomMaterial(rand) {
       const rail = sat((3.6 + bite - d) * 0.46 + r * 0.87);
       const scrape = loss[k + 3] / 255;
       const scar = sat((scrape - 0.41 + (groove + soil) * 0.13 + r * 0.24) * 2.24);
-      const through = Math.max(rail, scar);
+      // The concave underside bears on the rail along its belly. Stretch
+      // the existing mottling along the two most worn paths in the cut
+      // mask. The raised ink edge holds dirt beside the burnished maple.
+      let stripped = 0, streak = 0, lip = 0;
+      if (Math.abs(x) < 118) {
+        const u = x + 4 + z * 0.08;
+        const v = x - 52 - z * 0.18;
+        const belly = sat(1 - Math.abs(u) / 51);
+        const flank = 0.67 * sat(1 - Math.abs(v) / 34);
+        const track = Math.floor(w / 2 + (belly > flank ? u : v) * 4);
+        streak = (m[(Math.floor(j / 5) * w + track) * 4 + 2] - 128) * 0.018;
+        const pressure = Math.max(belly, flank) * sat(1.03 - 0.000065 * z * z);
+        const abrasion = pressure * (0.45 + 0.48 * streak + 0.18 * soil + 0.13 * groove)
+          + 0.48 * scrape + 0.035 * r;
+        stripped = sat((abrasion - 0.56) * 4.8);
+        lip = sat(1 - Math.abs(abrasion - 0.5) * 7) * sat(pressure * 3);
+      }
+      const through = Math.max(rail, scar, stripped);
       const chalk = sat((scrape + rail) * 1.4) * (1 - through);
-      const age = 1 - (0.11 + 0.09 * soil + 0.06 * r + 0.11 * scrape);
-      const tones = 1 - 0.24 * through - 0.045 * groove + 0.085 * soil;
+      const age = 1 - (0.11 + 0.09 * soil + 0.06 * r + 0.11 * scrape + 0.29 * lip);
+      const tones = 1 - 0.24 * through - 0.045 * groove + 0.085 * soil + stripped * (0.08 + 0.075 * streak) - 0.24 * lip;
       const faded = rand() < 0.003 ? 30 : 0;
-      const scratch = chalk * (48 + 56 * r + 22 * groove) + r * 12 + faded;
+      const scratch = chalk * (48 + 56 * r + 22 * groove) * (1 - 0.83 * lip) + r * 12 + faded;
       const v = grain + ((j + i * 7) % 29 === 0 ? 12 : 0);
       for (let ch = 0; ch < 3; ch++) {
         const print = p[k + ch] * age;
@@ -1001,8 +1018,9 @@ function bottomMaterial(rand) {
       }
       wear[k + 3] = age * (1 - through) * 255;
       const flake = through > 0.01 && through < 0.88 ? 1 : 0;
-      relief[q] = 0.026 * r - 0.25 * through - 0.027 * soil + 0.033 * grain * through + 0.037 * flake;
-      polish[q] = 133 + 71 * through + soil * 22 + groove * 9 + 22 * r - 21 * chalk;
+      relief[q] = 0.026 * r - 0.25 * through - 0.027 * soil + 0.033 * grain * through + 0.037 * flake
+        + 0.06 * lip - stripped * (0.08 + 0.12 * streak);
+      polish[q] = 133 + 71 * through + soil * 22 + groove * 9 + 22 * r - 21 * chalk - 76 * stripped + 36 * lip;
     }
   }
   c.putImageData(img, 0, 0);
