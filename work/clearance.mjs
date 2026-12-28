@@ -8,7 +8,7 @@ const code = (
   await build({
     stdin: {
       resolveDir: dir,
-      contents: `export * as T from 'three';export * from './motion.js';export * from './deck.js';export {shoe} from './rider.js'`,
+      contents: `export * as T from 'three';export * from './motion.js';export * from './flight.js';export * from './deck.js';export {shoe} from './rider.js'`,
     },
     write: false,
     platform: 'node',
@@ -36,7 +36,7 @@ const code = (
     ],
   })
 ).outputFiles[0].text;
-const { T, createDeck, shoe, tricks, pose, END } = await import(
+const { T, createDeck, shoe, tricks, pose, END, createFlight, checkFoot, secureFlight, advanceFlight } = await import(
   'data:text/javascript;base64,' + Buffer.from(code).toString('base64')
 );
 const board = createDeck(),
@@ -145,12 +145,20 @@ function calc(trick, t, opts) {
     spread: (b.position.x - a.position.x) * 1000 * (opts.goofy ? -1 : 1),
   };
 }
-function test(trick, mode) {
+// LIVE=spin,roll tests any launch. PASS=1 picks the second opening.
+// Include an unaligned touch just as the grip enters tolerance.
+function test(trick, mode, input) {
   const opts = {
     goofy: !!process.env.GOOFY,
     miss: mode === 'late' ? 'late' : mode === 'miss' || mode === 'recover',
   };
   const frames = [];
+  let touch;
+  if (input && !opts.miss && mode !== 'push') {
+    const passes = createFlight(input).passes;
+    touch = passes.at(Number(process.env.PASS ?? -1))?.from;
+    if (touch == null) opts.miss = 'late';
+  }
   const start = mode === 'late' ? 855 : mode === 'miss' ? 610 : mode === 'trick' ? 275 : 0;
   const stop = mode === 'late' ? 1090 : ['miss', 'trick'].includes(mode) ? 1030 : 1000;
   const dt = Number(process.env.STEP || 5);
@@ -158,6 +166,16 @@ function test(trick, mode) {
     if (mode === 'push' || mode === 'settle' || mode === 'recover')
       opts[mode === 'recover' ? 'settle' : mode] = ms / 1000;
     const t = mode === 'push' ? 0 : mode === 'settle' || mode === 'recover' ? END : ms / 1000;
+    if (input && mode !== 'push') {
+      const planted = t >= touch;
+      const f = createFlight(input, planted ? touch : t);
+      if (planted) {
+        if (!checkFoot(f) || !secureFlight(f)) throw Error('Missed opening at ' + touch);
+        advanceFlight(f, t - touch, 1);
+      }
+      opts.flight = f;
+      opts.caughtAt = planted ? touch : Infinity;
+    }
     frames.push([ms, calc(trick, t, opts)]);
   }
   for (let ms = start; ms <= stop; ms += dt) tick(ms);
@@ -180,7 +198,7 @@ function test(trick, mode) {
       worst[0] +
       (ranges.length ? ' [' + ranges.map((a) => a.join('..')).join() + ']' : '');
   }
-  console.log(mode, trick.name, summary);
+  console.log(mode, trick.name, input || "", summary);
   if (process.env.DETAIL) {
     console.log('ms  front/deck  rear/deck  wheel  deck floorF floorR');
     for (const [ms, s] of frames)
@@ -193,6 +211,12 @@ function test(trick, mode) {
         );
   }
 }
-for (const mode of (process.env.MODE || 'trick').split(','))
-  for (const trick of tricks)
-    if (!process.env.TRICK || trick.name.includes(process.env.TRICK)) test(trick, mode);
+for (const mode of (process.env.MODE || 'trick').split(',')) {
+  const selected = tricks.filter((tr) => !process.env.TRICK || tr.name.includes(process.env.TRICK));
+  if (process.env.LIVE) {
+    for (const pair of process.env.LIVE.split(';')) {
+      const [spin, roll] = pair.split(',').map(Number);
+      test(selected[0], mode, { spin, roll });
+    }
+  } else for (const trick of selected) test(trick, mode);
+}

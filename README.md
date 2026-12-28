@@ -4,11 +4,13 @@ A first-person skateboarding game for two thumbs. Snap the tail, flick the deck,
 
 **[Play SOLE](https://xlyk.github.io/sole/)** on a multitouch phone or tablet in landscape. Open the link on a computer to scan a QR code with your phone. To play offline, [download SOLE.html](https://github.com/xlyk/sole/raw/refs/heads/main/outputs/SOLE.html) and open the file. It includes all textures, fonts and audio.
 
-![Mode selection, a kickflip in Practice and the speed controls](outputs/SOLE-modes.jpg)
+![Mode selection, Free skate in Practice and the speed controls](outputs/SOLE-modes.jpg)
 
-- **Practice** starts with an optional guided ollie. Learn eight tricks, slow down the demo and trace either foot on tre and varial flips.
+- **Practice** opens in Free skate. Mix a tail scoop in either direction with a flick off either edge. Tap **Free skate** for eight guides, or try **First ollie** for a guided catch.
 - **Street** offers three routes. Follow the calls or choose your own tricks at each spot. Balance rails and manuals with your thumbs, then replay a miss to see where you touched.
 - **Challenge** scores a set of five. Retry the same calls, draw a fresh set or compare the daily five with friends.
+
+**Try two tricks with the same flick.** Snap straight back with your rear thumb and make a long heel-side flick with the front thumb. Lift both. Catch the first time the grip lights up for a kickflip. Try again and let the grip come around twice for a double. The board can keep turning as long as it has room in the air.
 
 Turning your device upright pauses the game. Turn it sideways to resume. If you were balancing, put both thumbs back on the board to continue.
 

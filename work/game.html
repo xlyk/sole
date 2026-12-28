@@ -26,7 +26,7 @@
   <button id="practice">
    <img src="PRACTICE_COVER" alt="" fetchpriority="high">
    <span class="serial">01</span>
-   <span class="modeCopy"><strong>Practice</strong><span>Learn eight flatground tricks.</span></span>
+   <span class="modeCopy"><strong>Practice</strong><span>Create tricks or learn the basics.</span></span>
    <i class="go" data-icon="go"></i>
   </button>
   <button id="street">
@@ -43,7 +43,7 @@
   </button>
  </nav>
 </main>
-<canvas id="ride" aria-label="First-person skateboarding at Pier 07. Swipe both arrows to pop and flick. Lift both thumbs and catch with one thumb on each half of the grip. Drag outside the board to look around."></canvas>
+<canvas id="ride" aria-label="First-person skateboarding at Pier 07. Snap or scoop the tail and slide or flick your front thumb. Lift both thumbs and catch with one thumb on each half of the grip. Drag outside the board to look around."></canvas>
 <div class="grade"></div>
 <svg id="paths" xmlns="http://www.w3.org/2000/svg" hidden></svg>
 <svg id="studyCues" aria-hidden="true" hidden>
@@ -139,7 +139,7 @@
   <button id="traceExit" class="glass btn">Ride</button>
 </div>
 <div id="toast" hidden></div>
-<div id="impact" hidden aria-hidden="true"><span></span><b></b></div>
+<div id="impact" hidden aria-hidden="true"><small></small><b></b><span></span></div>
 <div id="steering">
  <div><button class="glass btn" data-key="KeyA" aria-label="Carve left"><i data-icon="prev"></i></button>
  <button class="glass btn" data-key="KeyD" aria-label="Carve right"><i data-icon="next"></i></button></div>
@@ -150,7 +150,7 @@
  <section id="trick">
   <div class="micro counter"><b id="counter">01</b><span id="trickCount">/ 08</span><em></em><button id="stance" title="Switch stance (X)">Regular<i data-icon="swap"></i></button></div>
   <div id="picker">
-   <button id="choose" title="Choose a trick (1–8)" aria-label="Choose a trick"><span id="name">Kickflip</span></button>
+   <button id="choose" title="Free skate or trick guides" aria-label="Free skate or choose a trick guide"><span id="name">Kickflip</span></button>
    <div class="cycle">
     <button class="circle" id="prev" title="Previous trick (Q)" aria-label="Previous trick"><i data-icon="prev"></i></button>
     <button class="circle" id="next" title="Next trick (E)" aria-label="Next trick"><i data-icon="next"></i></button>
@@ -160,6 +160,7 @@
  </section>
  <section id="coach">
   <div class="micro"><span id="phase">Setup</span></div>
+  <div id="measured" hidden></div>
   <div id="tip"></div>
  </section>
 </div>
@@ -214,13 +215,14 @@
  <h1>Controls</h1>
  <p><strong>Hold your device sideways.</strong> Turning upright pauses the game. Turn back to resume. On a rail or manual, press both halves of the board again to continue.</p>
  <p><strong>First ollie.</strong> Open Practice and tap First ollie. Follow both arrows and lift. The lesson holds the board for your catch once, then you try it at your own speed. Skip any time or restart from Settings.</p>
- <p><strong>Pop with both thumbs.</strong> Touch the white tail ring and the lime front ring. Snap your back thumb out along the white arrow. As you pop, slide your front thumb toward the nose for an ollie. Flick off the heel edge for a kickflip or the toe edge for a heelflip. Both thumbs have to move.</p>
- <p><strong>Catch anywhere on the grip.</strong> Lift both thumbs at takeoff. When the grip lights up, press one thumb on each half of the deck. Keep the first thumb down until the other lands. A longer flick brings the grip around sooner. On a double, wait for the second rotation.</p>
+ <p><strong>Free skate.</strong> In Practice, start with one thumb on the white tail ring and one on the lime front ring. Move both. Snap the tail straight back and slide the front thumb toward the nose for an ollie.</p>
+ <p><strong>Spin the board.</strong> Scoop the tail toward your heels for a backside spin or toward your toes for frontside. A short scoop gives you a half-turn. A wider, quicker sweep keeps the board spinning.</p>
+ <p><strong>Flip it.</strong> Flick your front thumb off the heel edge for a kickflip or the toe edge for a heelflip. Try a longer flick for a double. Mix either flick with a scoop. Your hands set the rotation, even when a guide is selected.</p>
+ <p><strong>Catch any turn.</strong> Lift both thumbs. Each time the grip lights up, catch it or let it keep turning. Touch one half of the grip to slow it briefly, then press the other half while the first thumb stays down. Either foot can catch first. If the board gets away, lift and try the next turn.</p>
  <p><strong>Catch quality.</strong> Aim for the bolt circles. Good timing and feet centered over both trucks earn Perfect. Wider, narrower or off-center landings score Clean, Solid or Sketchy. Even a Sketchy catch keeps your line alive.</p>
  <p><strong>Trick speed.</strong> Tap the settings gear before a trick or a Street line. At 1× the grip comes back sooner and you have less time to catch. Slow it down to study the rotation.</p>
  <p><strong>Fisheye view.</strong> Tap the sun icon and switch on Fisheye view to see your board and approaching obstacles together. Switch it off to return to the standard camera.</p>
- <p><strong>Spin.</strong> Draw the tail toward your heels before the front slide. A short scoop turns the board halfway. A wide sweep turns it all the way. Add a heel-side flick to flip it too.</p>
- <p><strong>Practice.</strong> Pick a trick for the stance and arrows. Your gesture decides what you land. Watch demo plays the whole trick for you. Drag the timeline or tap a phase to freeze it. Open Settings for Paths and Trace. Paths shows the front foot in lime and the back foot in white. In Trace, follow the ring at your own pace. Tap Trace front or Trace back to study either shoe on a tre or varial flip. Tap Ride to return to the board. Tap the mode name at the top to switch modes.</p>
+ <p><strong>Practice.</strong> Tap Free skate to choose one of eight guides. Tap the trick name to return to Free skate. Try an early catch on a double kickflip to land a single. BS means backside and FS means frontside. Watch demo plays the whole trick for you. Drag the timeline or tap a phase to freeze it. Open Settings for Paths and Trace. Paths shows the front foot in lime and the back foot in white. In Trace, follow the ring at your own pace. Tap Trace front or Trace back to study either shoe on a tre or varial flip. Tap Ride to return to the board. Tap the mode name at the top to switch modes.</p>
  <p><strong>Challenge.</strong> Land the five called tricks in sequence. A centered catch and higher speed score more points. Tap View five to preview the set or try Daily five. After a run, retry those five, draw a new set or copy your result.</p>
  <p><strong>Street.</strong> Choose Called for specific tricks or Own line to pick your tricks with your thumbs. Scores are separate. Get both thumbs in position as the view dips. Finish both strokes at the pop mark. Lift, then catch with one thumb on each half of the grip. On rails and manual pads keep both thumbs down. Slide them a little together in the direction of the arrow. Ease back to your starting points when it says HOLD. Lift when the rings disappear. Tap Watch miss to study the last spot or Retry spot to keep skating. Finish to replay your line.</p>
 

@@ -127,7 +127,10 @@ export function createView(canvas) {
       adapt(dt, !push && (t === 0 || t >= 1.2) && !line?.balancing && !line?.grind && !line?.manual);
     skater.position.set(x, (line?.height || 0) + (line?.popLift || 0), z);
     skater.rotation.y = heading + (goofy ? PI : 0);
-    const a = pose(tricks[idx], s.settle === 1 && s.push > 0 ? 0 : t, deck, front, back, {
+    const pushing = s.settle === 1 && s.push > 0;
+    const live = pushing ? null : s.flight;
+    const a = pose(tricks[idx], pushing ? 0 : t, deck, front, back, {
+      flight: live,
       goofy,
       caughtAt: s.caughtAt,
       flick: s.flick,
@@ -155,7 +158,8 @@ export function createView(canvas) {
         obj.quaternion.premultiply(bankQ);
       }
     }
-    if (s.reverse !== (s.settle === 1 && s.push > 0 && tricks[idx].spin === 1)) deck.rotateY(Math.PI);
+    const swapped = s.flight ? !!(s.flight.caughtSpin % 2) : tricks[idx].spin === 1;
+    if (s.reverse !== (pushing && swapped)) deck.rotateY(Math.PI);
     const breathing = 0.003 * Math.sin(idle * 1.67);
     if (!probe) {
       deck.userData.setArt(s.art || 0);
@@ -174,14 +178,18 @@ export function createView(canvas) {
       eyeX += 0.039 * shift - frontSign * 0.058 * line.manual;
     }
     camera.position.set(eyeX, rise, eyeZ);
-    const heelMove = tricks[idx].roll === -1 ? smooth(t, 0.325, 0.534) * (1 - smooth(t, 0.612, 0.856)) : 0;
+    const move = live?.input ?? tricks[idx];
+    const heelMove = move.roll < 0 ? smooth(t, 0.325, 0.534) * (1 - smooth(t, 0.612, 0.856)) : 0;
     // Keep the full width of the rotating board clear of the controls.
-    const spinMove = tricks[idx].spin ? smooth(t, 0.12, 0.463) * (1 - smooth(t, 0.718, 1.012)) : 0;
+    const spinMove = move.spin ? smooth(t, live ? 0.305 : 0.12, 0.463) * (1 - smooth(t, 0.718, 1.012)) : 0;
     target.set(-0.016 * frontSign, 0.09 + 0.32 * arc, 0.058 + stepOut * 0.177 - 0.084 * heelMove);
     const roll = 0.011 * Math.sin(idle * 1.34) + 0.032 * steer + 0.017 * arc +
       (line ? 0.086 * line.tilt + 0.009 * line.impact * Math.sin(line.clock * 59) : 0);
     if (fisheye) {
-      lens.focus(camera, target, frontSign, yaw, zoom, line ? 0 : gaze, roll, spinMove, heelMove);
+      // Leave toe and heel room during the widest part of a live flick.
+      const room = live ? smooth(t, 0.392, 0.51) * (1 - smooth(t, 0.701, 0.906)) : 0;
+      const pad = room * (0.059 * spinMove + 0.125 * smooth(camera.aspect, 2.06, 2.45));
+      lens.focus(camera, target, frontSign, yaw, zoom / (1 + pad), line ? 0 : gaze, roll, spinMove, heelMove);
     } else {
       const angle =
         (line
@@ -212,20 +220,20 @@ export function createView(canvas) {
       // Trace samples 123 poses. Only the eye and its ancestors are
       // needed to project a local shoe point for each sample.
       camera.updateWorldMatrix(true, false);
-      const tr = tricks[idx];
+      const tr = move;
       const rear = !!tr.spin && (!tr.roll || s.traceFoot !== 'front');
       function point(backFoot) {
         const foot = backFoot ? back : front;
-        const p = new V(0, 0.061, backFoot ? -0.08 : tr.roll === -1 ? 0.094 : -0.105)
+        const p = new V(0, 0.061, backFoot ? -0.08 : tr.roll < 0 ? 0.094 : -0.105)
           .applyQuaternion(foot.quaternion)
           .add(foot.position);
         const [x, y] = project(p.toArray());
         return { x, y };
       }
-      return { ...point(rear), other: point(!rear), roll: (Math.abs(a.roll) * 180) / PI, spin: (tr.spin || 0) * a.spin * 180 };
+      return { ...point(rear), other: point(!rear), roll: (Math.abs(a.roll) * 180) / PI, spin: (live?.spin ?? (tr.spin || 0) * a.spin) * 180 };
     }
     skater.updateMatrixWorld(true);
-    const lit = s.caughtAt === Infinity && !s.miss && catchReady(tricks[idx], t, s.flick);
+    const lit = !s.miss && (live ? live.ready : s.caughtAt === Infinity && catchReady(tricks[idx], t, s.flick));
     contact(goofy ? back : front, goofy ? front : back, lit && !s.photo);
     updatePierLight(skater.position, s.style);
     const dynamicLow = s.quality === 2 && !s.photo;

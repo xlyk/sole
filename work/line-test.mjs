@@ -221,6 +221,11 @@ for (const run of runs) {
   t.press();
   assert.equal(t.phase, 'pop');
   t.press(wrong);
+  assert.equal(t.phase, 'catch');
+  advanceTo(t, () => catchReady(tricks[wrong], t.t));
+  t.press(grip(0));
+  assert.equal(t.phase, 'lock');
+  advanceTo(t, () => t.state === 'miss');
   assert.equal(t.reason, 'Wrong trick');
   assert.equal(t.state, 'miss');
   assert.equal(t.score, 0);
@@ -537,3 +542,137 @@ console.log('First Light gap kickflip and tre replay passed in regular and goofy
   assert.equal(frameAt(clip, apex).idx, 1, 'Retry must leave missed trick intact');
 }
 console.log('Failed-spot clip, split catch, retry isolation and repeat scoring passed');
+
+// Run the real Street input path through every call. In particular a full
+// shove and a double each pass through another legal landing on the way.
+function launchFree(l, input) {
+  advanceTo(l, () => l.meter().amt >= 0);
+  l.load(1.4);
+  const call = l.obstacle.call;
+  l.press({ spin: 0, roll: 0 });
+  l.impulse(input);
+  assert.equal(l.idx, call);
+  assert.equal(l.phase, 'catch');
+  assert.equal(l.move, null);
+  assert.equal(l.plant('front'), false);
+  assert.equal(l.press(grip(0)), false);
+  const incoming = l.scale;
+  l.advance(1 / 120, 0);
+  assert.ok(Math.abs(l.scale - incoming) < 0.01, 'Speed jumped on launch');
+  advanceTo(l, () => l.t >= 0.42);
+  l.impulse({ spin: 9, roll: 9 });
+  assert.deepEqual(l.flight.input, input, 'No steering after release');
+}
+function catchFree(l, spin, roll, offset = 0) {
+  advanceTo(l, () => l.flight.ready && Math.round(l.flight.spin) === spin &&
+    Math.round(l.flight.roll) === roll);
+  const score = l.score;
+  assert.equal(l.plant('front'), true);
+  l.advance(1 / 60, 0, { front: 1, back: 0 });
+  assert.equal(l.flight.checked, true);
+  l.press({ ...grip(offset), last: 'back' });
+  assert.equal(l.phase, 'lock');
+  assert.equal(l.score, score, 'Wait for touchdown before scoring');
+  assert.equal(l.move.key, spin + ':' + roll);
+}
+function rideOut(l) {
+  const gate = l.gate;
+  while (l.state === 'ride' && l.gate === gate && l.clock < 120)
+    l.advance(1 / 60, correction(l), heldFeet);
+  assert.equal(l.gate, gate + 1, l.reason);
+  assert.equal(l.flight, null);
+  return l.tape.results[gate];
+}
+for (const run of runs) for (const goofy of [false, true]) for (const rate of [0.1, 0.5, 1]) {
+  const l = new Line(run.i, goofy, undefined, true, rate);
+  for (const spot of run.route) {
+    const { spin = 0, roll = 0 } = tricks[spot.call];
+    launchFree(l, { spin, roll });
+    catchFree(l, spin, roll);
+    const r = rideOut(l);
+    assert.equal(r.idx, spot.call);
+    assert.equal(r.move.name, tricks[spot.call].name);
+    assert.equal(r.move.value, [360, 400, 620, 315, 250, 490, 495, 675][spot.call]);
+  }
+  advanceTo(l, () => l.state === 'result');
+  const tape = JSON.parse(JSON.stringify(l.tape));
+  for (const r of tape.results) {
+    assert.equal(frameAt(tape, r.time).flight.caught, false);
+    assert.ok(frameAt(tape, r.apex).flight);
+    const [at] = tape.cues.find(([at, c]) => at >= r.time && c === 'catchBack');
+    const f = frameAt(tape, at);
+    assert.equal(f.flight.caught, true);
+    assert.equal(f.flight.caughtSpin, r.move.spin);
+    assert.equal(f.flight.caughtRoll, r.move.roll);
+    assert.deepEqual(f.placement, r.placement);
+  }
+}
+console.log('All Street calls landed and replayed at three speeds in both stances');
+
+for (const creative of [false, true]) {
+  const l = new Line(0, true, undefined, true, 1, creative);
+  launchFree(l, { spin: -1, roll: 1 });
+  catchFree(l, -1, 1);
+  if (!creative) {
+    advanceTo(l, () => l.state === 'miss');
+    assert.equal(l.reason, 'Wrong trick');
+    assert.match(l.hint, /catch .*Hardflip.*Ollie/);
+    assert.equal(l.score, 0);
+    assert.equal(l.tape.results.length, 0);
+    const clip = l.missedSpot();
+    l.retry();
+    assert.equal(l.flight, null);
+    assert.equal(frameAt(clip, clip.miss.at).flight.caughtSpin, -1);
+    assert.equal(clip.miss.move.name, 'Hardflip');
+    continue;
+  }
+  const r = rideOut(l);
+  assert.equal(r.move.name, 'Hardflip');
+  assert.equal(r.idx, -1);
+  assert.equal(l.reverse, true);
+  // Catching the same motion on an earlier pass changes both recognition
+  // and scoring. The first kickflip matches the gap call in Own line.
+  launchFree(l, { spin: 0, roll: 2 });
+  catchFree(l, 0, 1);
+  const gap = rideOut(l);
+  assert.equal(gap.move.name, 'Kickflip');
+  assert.ok(gap.pts > 360, 'Call bonus survives a first-pass catch');
+  assert.equal(frameAt(l.tape, gap.apex).flight.input.roll, 2);
+  launchFree(l, { spin: -3, roll: -2 });
+  catchFree(l, -3, -2, 1);
+  const grind = rideOut(l);
+  assert.equal(grind.move.key, '-3:-2');
+  assert.equal(grind.rating, 'Sketchy');
+  assert.ok(grind.control > 0);
+  assert.equal(l.reverse, false);
+  launchFree(l, { spin: 0, roll: 2 });
+  advanceTo(l, () => l.flight.ready);
+  assert.ok(l.plant('back'));
+  l.unplant();
+  assert.equal(l.flight.checked, false);
+  catchFree(l, 0, 2);
+  assert.equal(rideOut(l).move.name, 'Double kickflip');
+  launchFree(l, { spin: -0.58, roll: 0 });
+  advanceTo(l, () => l.state === 'miss');
+  assert.equal(l.reason, 'Missed the catch');
+  assert.match(l.hint, /Under-rotated.*FS .*°/);
+  const clip = l.missedSpot();
+  const last = frameAt(clip, clip.miss.at);
+  assert.equal(last.flight.caught, false);
+  assert.ok(Math.abs(last.flight.spin - l.flight.spin) < 0.0001);
+}
+console.log('Own line signed combinations, intermediate catches, wrong calls and measured misses passed');
+
+// Novel moves share idx -1. Repeating a signed rotation loses 20%, while
+// changing the spin direction with the same flick earns full credit.
+const secondScores = [-1, 1].map((firstSpin) => {
+  const l = new Line(0, false, undefined, true, 1, true);
+  for (const spin of [firstSpin, -1]) {
+    launchFree(l, { spin, roll: -1 });
+    catchFree(l, spin, -1);
+    assert.equal(rideOut(l).idx, -1);
+  }
+  return l.tape.results[1].pts;
+});
+assert.ok(Math.abs(secondScores[0] - 0.8 * secondScores[1]) < 1);
+console.log('Own line repeat penalty distinguishes frontside and backside signed combinations');

@@ -108,7 +108,7 @@ try {
     for (const edge of ['last','first']) {
       await tap('choose');
       await tap('trickList button:' + edge + '-child');
-      assert.equal(await p.locator('#name').textContent(),edge==='last'?'Double kickflip':'Kickflip');
+      assert.equal(await p.locator('#name').textContent(),edge==='last'?'Double kickflip':'Free skate');
     }
     console.log('PASS menu and trick targets', width,height);
   }

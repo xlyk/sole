@@ -94,20 +94,20 @@ try {
       const still = attempt === 'hold and slide';
       await send('touchStart', tail, ...(solo ? [] : [front]));
       await p.waitForFunction(() => document.getElementById('runHint').textContent === 'Pop now');
-      if (!still) await send('touchMove', snap, ...(solo ? [] : [front]));
-      if (attempt === 'wrong trick') {
+      if (attempt === 'Hardflip') {
+        // Keep the gap's kickflip arrow, but give the tail a frontside scoop.
+        const scale = 0.55 * Math.hypot(slide.x - front.x, slide.y - front.y) /
+          Math.hypot(front.x - tail.x, front.y - tail.y);
+        snap.x = tail.x - (front.y - tail.y) * scale;
+        snap.y = tail.y + (front.x - tail.x) * scale;
+      } else if (attempt === 'wrong trick') {
         // Flick out through the heel edge on an obstacle calling for an Ollie.
         const dx = slide.x - front.x,
           dy = slide.y - front.y;
-        slide.x += dy;
-        slide.y -= dx;
-      } else if (attempt === 'straight') {
-        // On the gap follow the deck instead of the diagonal bonus arrow.
-        const scale = Math.hypot(slide.x - front.x, slide.y - front.y) /
-          Math.hypot(front.x - tail.x, front.y - tail.y);
-        slide.x = front.x + (front.x - tail.x) * scale;
-        slide.y = front.y + (front.y - tail.y) * scale;
+        slide.x = front.x + (dx + dy) / Math.SQRT2;
+        slide.y = front.y + (dy - dx) / Math.SQRT2;
       }
+      if (!still) await send('touchMove', snap, ...(solo ? [] : [front]));
       if (!solo) await send('touchMove', still ? tail : snap, slide);
       await send('touchEnd');
     }
@@ -138,11 +138,14 @@ try {
       assert.equal(await state(), directRetry ? 'ride' : 'miss');
       if (!directRetry) assert.equal(await p.locator('#endTitle').textContent(), reason);
     }
-    async function catchTargets() {
-      const points = await p.waitForFunction(() => {
+    async function catchTargets(call) {
+      const points = await p.waitForFunction((call) => {
         if (document.body.dataset.scene === 'miss')
           throw Error(document.getElementById('endTitle').textContent);
-        if (!document.querySelector('#onGrip[data-ready="true"]')) return false;
+        const grip = document.querySelector('#onGrip[data-ready="true"]');
+        if (!grip) return false;
+        if (call === 'Double kickflip' && grip.dataset.roll !== '2') return false;
+        if (call === '360 shove-it' && grip.dataset.spin !== '2') return false;
         if (!document.getElementById('gauge').hidden) throw Error('Catch gauge visible');
         return ['frontCatchPad', 'tailCatchPad'].map((name, i) => {
           const pad = document.getElementById(name);
@@ -151,7 +154,7 @@ try {
           if (document.elementFromPoint(x, y)?.id !== 'ride') throw Error('Blocked catch target ' + name);
           return { id: i + 3, x, y };
         });
-      });
+      }, call);
       const [frontBolt, tailBolt] = await points.jsonValue();
       assert.ok(Math.hypot(frontBolt.x - tailBolt.x, frontBolt.y - tailBolt.y) > 40);
       return [frontBolt, tailBolt];
@@ -179,7 +182,13 @@ try {
       const solo = attempt === 'tail only';
       const still = attempt === 'hold and slide';
       if (solo || still) await waitMiss('Missed the pop');
-      else if (attempt === 'wrong trick') await waitMiss('Wrong trick');
+      else if (attempt === 'wrong trick') {
+        const bolts = await catchTargets();
+        await send('touchStart', ...bolts);
+        await send('touchEnd');
+        await waitMiss('Wrong trick');
+        assert.match(await p.locator('#endCopy').textContent(), /catch .*Kickflip.*Ollie/);
+      }
       else {
         const [frontBolt, tailBolt] = await catchTargets();
         if (attempt === 'one bolt') {
@@ -412,8 +421,8 @@ try {
         await start(name);
         const directions = [];
         for (const [gate, [trick, move]] of calls.entries()) {
-          await launch(trick, creative && gate === 1 ? 'straight' : trick);
-          let bolts = await catchTargets();
+          await launch(trick);
+          let bolts = await catchTargets(trick);
           if (wide && move) {
             const [a, b] = bolts;
             const dx = 0.41 * (a.x - b.x),
@@ -489,13 +498,14 @@ try {
         await tap('#ownLine');
         await line(
           'First Light',
-          [['Ollie'], ['Ollie'], ['Pop shove-it', '50-50 grind'], ['Heelflip'], ['Tre flip', 'Manual']],
+          [['Ollie'], ['Hardflip'], ['Pop shove-it', '50-50 grind'], ['Heelflip'], ['Tre flip', 'Manual']],
           'own-line',
         );
         const record = await p.evaluate(() => localStorage.getItem('sole-street-v1-own-0'));
         const tape = JSON.parse(record);
         assert.equal(tape.creative, true);
-        assert.deepEqual(tape.results.map((r) => r.idx), [4, 4, 3, 1, 2]);
+        assert.deepEqual(tape.results.map((r) => r.idx), [4, -1, 3, 1, 2]);
+        assert.equal(tape.results[1].move.key, '-1:1');
         assert.ok(tape.cues.some(([, name]) => /^plant(Front|Back)$/.test(name)));
         assert.ok(tape.cues.some(([, name]) => /^catch(Front|Back)$/.test(name)));
         await p.reload();
@@ -504,7 +514,8 @@ try {
         await tap('#ownLine');
         await tap('#bestFilm');
         await tap('#instants button:nth-child(2)');
-        await p.waitForFunction(() => document.getElementById('filmMove').textContent === 'Ollie');
+        await p.waitForFunction(() => document.getElementById('filmMove').textContent === 'Hardflip');
+        assert.match(await p.locator('#filmDetail').textContent(), /FS 180°.*1 kickflip/);
         for (const kind of ['plant', 'catch']) {
           const [time, name] = tape.cues.find(([, name]) => name.startsWith(kind));
           const cue = name.endsWith('Front') ? 'cueFront' : 'cueBack';

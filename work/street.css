@@ -531,6 +531,8 @@
 }
 #splits b {
   margin-right: auto;
+  text-align: left;
+  line-height: 1.05;
 }
 #splits span {
   color: var(--lime);
@@ -964,6 +966,9 @@
 .drawing #eye,
 .drawing .transport {
   display: none !important;
+}
+#runHUD.thumbRide #lineTrick.longMove {
+  font-size: clamp(18px, 3.25vw, 40px);
 }
 .drawing #ride {
   cursor: crosshair;

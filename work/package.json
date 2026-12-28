@@ -5,8 +5,8 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "npm run test:logic && node verify.mjs && node touch-test.mjs --line",
-    "test:logic": "node catch-test.mjs && node gesture-test.mjs && node line-test.mjs && node challenge-test.mjs",
-    "test:mobile": "node menu-test.mjs && node touch-test.mjs && node touch-test.mjs --lesson && node touch-test.mjs --coaching && node touch-test.mjs --placement && node touch-test.mjs --quick --fisheye && node trace-test.mjs",
+    "test:logic": "node recognition-test.mjs && node flight-test.mjs && node catch-test.mjs && node gesture-test.mjs && node line-test.mjs && node challenge-test.mjs",
+    "test:mobile": "node menu-test.mjs && node touch-test.mjs --free && node touch-test.mjs --free --fisheye && node touch-test.mjs && node touch-test.mjs --lesson && node touch-test.mjs --coaching && node touch-test.mjs --placement && node touch-test.mjs --quick --fisheye && node trace-test.mjs",
     "test:street": "node street-test.mjs && node street-test.mjs touch && node street-test.mjs balance --wide --full-speed --fisheye && node street-test.mjs creative",
     "check:contacts": "node clearance.mjs"
   },

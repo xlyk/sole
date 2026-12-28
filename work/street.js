@@ -41,6 +41,8 @@ const targetName = (o) => (o.kind === 'rail' ? '50-50 grind' : o.kind === 'box' 
 const timing = (n) => (Math.abs(n) < 1 ? 'centered' : n < 0 ? 'early' : 'late');
 const percent = (n) => Math.round(n * 100) + '%';
 const catchText = (g) => g.label + ' catch ' + percent(g.quality);
+// Stored tapes predating free rotation have only a preset index.
+const moveName = (r) => r.move?.name ?? tricks[r.idx]?.name ?? 'Own line';
 const feedback = (r) =>
   (r.pop ? Math.abs(r.pop) + ' cm ' + timing(r.pop) : 'centered') +
   '  ·  ' +
@@ -160,9 +162,9 @@ export function streetController({
     set(
       'streetIntro',
       creative
-        ? 'Swipe any trick and lift both thumbs. Match the arrows for +150. Consecutive repeats score 20% less.'
+        ? 'Mix scoops and flicks. Catch any turn for points. Match the call for +150. Repeats score 20% less.'
         : touchDevice
-          ? 'Match the arrows on every spot. Lift, then catch with one thumb per half. Slide together to balance.'
+          ? 'Follow the arrows. Lift, then catch the called rotation with both thumbs. Slide together to balance.'
           : 'Pop at the marker. Press Space or click again when the grip faces up. Balance with A and D.',
     );
     set('lineName', run.name);
@@ -204,7 +206,7 @@ export function streetController({
     const won = result === 'result',
       paused = result === 'pause';
     if (result === 'miss' && mode === 'ride') {
-      if (touchDevice && line.phase === 'catch') line.hint = catchHint?.() || line.hint;
+      if (touchDevice && line.phase === 'catch') line.hint = catchHint?.(line.flight, true) || line.hint;
       lastMiss = line.missedSpot(s.placement);
     }
     const caught = line.tape.results.filter((r) => r.catchGrade);
@@ -254,13 +256,13 @@ export function streetController({
           '<small>' +
           pad(i + 1) +
           '</small><b>' +
-          tricks[r.idx].name +
+          moveName(r) +
           '</b><span>' +
           r.rating +
           '</span>+' +
           fmt(r.pts) +
           '<i></i>';
-        b.title = r.catchGrade ? catchText(r.catchGrade) + ' · Inspect this trick' : 'Inspect this trick';
+        b.title = [r.move?.detail, r.catchGrade && catchText(r.catchGrade), 'Inspect this trick'].filter(Boolean).join(' · ');
         icon(b.lastElementChild, 'play');
         b.onclick = () => review(line.tape, i);
         $('splits').append(b);
@@ -294,7 +296,8 @@ export function streetController({
   }
   function playInput(input, flick) {
     if (line.phase === 'pop') line.trickRate = trickRate();
-    line.press(input, flick);
+    if (line.press(input, flick) === false) return false;
+    s.flight = line.flight;
     if (line.state === 'miss') finish('miss');
     return line.state === 'ride';
   }
@@ -329,7 +332,7 @@ export function streetController({
       const b = document.createElement('button');
       b.textContent = pad(i + 1);
       b.style.left = (100 * r.apex) / length + '%';
-      b.title = tricks[r.idx].name + ' · Inspect';
+      b.title = moveName(r) + ' · Inspect';
       b.onclick = () => jump(i);
       $('instants').append(b);
     });
@@ -384,9 +387,11 @@ export function streetController({
       f.miss = at >= r.at && r.miss;
       drawTouches(at);
     }
-    const tr = tricks[f.idx];
-    set('filmMove', f.gate >= 5 ? 'Finish' : tr.name);
-    set('filmDetail', r.reason || (f.gate >= 5 ? fmt(tape.score) + ' points' : r.rating + '  ·  Pop ' + feedback(r)));
+    const move = tape.miss && !r.move ? (f.flight ? 'No catch' : tricks[f.idx].name) : moveName(r);
+    set('filmMove', f.gate >= 5 ? 'Finish' : move);
+    const detail = r.move ? r.move.detail + '  ·  ' : '';
+    const reason = f.flight && r.angles ? r.reason + '  ·  ' + r.angles : r.reason;
+    set('filmDetail', reason || (f.gate >= 5 ? fmt(tape.score) + ' points' : detail + r.rating + '  ·  Pop ' + feedback(r)));
     set('stamp', filmTime.toFixed(2) + ' / ' + length.toFixed(1) + ' s');
     if (playing !== $('freezeRun')._isPlaying) {
       icon($('freezeRun').firstElementChild, playing ? 'pause' : 'play');
@@ -498,6 +503,8 @@ export function streetController({
     }
     if (phase === 'catch') {
       if (!touchDevice) return 'Catch as the grip faces up';
+      if (!creative && line.idx === 7) return 'Catch after two flips';
+      if (!creative && line.idx === 6) return 'Catch after a full turn';
       return obstacle.isLong
         ? 'Lift, catch both halves and hold'
         : 'Lift, then catch with one thumb per half';
@@ -510,6 +517,7 @@ export function streetController({
       if (Math.abs(tilt) < 0.3) return 'Hold center';
       return tilt < 0 ? 'Tap D  →' : '←  Tap A';
     }
+    if (line.move && (phase === 'lock' || phase === 'land')) return line.move.detail;
     if (phase === 'lock')
       return obstacle.isLong ? 'Balance with A / D' : line.catchGrade ? 'Caught' : 'Over the bolts';
     if (phase === 'land') return 'Rolling away';
@@ -550,8 +558,10 @@ export function streetController({
     }
     const cue = tricks[o.call].name,
       tr = tricks[line.idx];
-    set('objective', pad(line.gate + 1) + ' / 05    ·    ' + (bal ? tr.name : targetName(o)));
-    set('lineTrick', bal ? targetName(o) : pop && creative ? 'Own line' : tr.name);
+    const title = line.move?.name ?? (creative ? 'Own line' : tr.name);
+    set('objective', pad(line.gate + 1) + ' / 05    ·    ' + (bal ? title : targetName(o)));
+    set('lineTrick', bal ? targetName(o) : title);
+    $('lineTrick').classList.toggle('longMove', !bal && title.length > 18);
     set('callBonus', line.idx === o.call ? 'Called trick  +150' : cue + '  +150');
     show('hit', !touchDevice && !bal);
     show('balKeys', bal && !touchDevice);
@@ -654,7 +664,7 @@ export function streetController({
         ? f.caughtAt
         : saved?.caughtAt == null || f.clock < saved.time
           ? null
-          : f.t >= saved.caughtAt
+          : (f.flight ? f.flight.caught : f.t >= saved.caughtAt)
             ? saved.caughtAt
             : Infinity;
     const showRoute = mode !== 'replay' && !document.body.classList.contains('clean');
@@ -668,6 +678,7 @@ export function streetController({
       dist: d,
       idx: f.idx,
       flick: f.flick,
+      flight: f.flight ?? null,
       t: miss ? Math.min(1.14, f.t + missTime * 0.72) : f.t,
       caughtAt,
       replayPlants: f === line ? null : f.plants,
@@ -742,15 +753,18 @@ export function streetController({
       line.load(amount);
       s.t = line.t;
     },
-    launch(index, flick) {
-      if (boardPhase() !== 'setup' || !Number.isInteger(index) || !tricks[index]) return false;
-      return playInput(index, flick);
+    launch(input) {
+      if (boardPhase() !== 'setup' || !Number.isFinite(input?.spin) || !Number.isFinite(input?.roll)) return false;
+      return playInput(input);
     },
-    flick(value) {
-      if (boardPhase() === 'air' && line.t < 0.411) line.flick = value;
+    impulse(input) {
+      if (boardPhase() === 'air') line.impulse(input);
     },
     plant(foot) {
-      if (boardPhase() === 'air') line.signal(foot === 'front' ? 'plantFront' : 'plantBack');
+      return boardPhase() === 'air' && line.plant(foot);
+    },
+    unplant() {
+      if (boardPhase() === 'air') line.unplant();
     },
     catchBoard(placement) {
       return boardPhase() === 'air' && playInput(placement);
@@ -768,6 +782,7 @@ export function streetController({
       clearTouches();
       lastMiss = tape = null;
       s.flick = 1;
+      s.flight = null;
       show('runHUD', false);
       s.line = null;
       s.caughtAt = null;

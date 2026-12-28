@@ -464,3 +464,36 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
   .touch:is(.lesson,.feedback):not(.study):not(.live):not(.challenge) #coach { display: block; }
   .touch:is(.lesson,.feedback):not(.study):not(.live) .transport { display:none; }
 }
+
+/* A guide is an option in Practice, separate from recognition. */
+#trickList button:first-child {
+  grid-column: 1/-1;
+  justify-content: center;
+  font-weight: 800;
+  border: 1px solid #fff3;
+}
+body:not(.live):not(.challenge) #choose::after {
+  content: '';
+  width: .18em;
+  height: .18em;
+  border: solid var(--lime);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translateY(-20%);
+  margin-left: .32em;
+}
+#measured { color: white; opacity: .9; font-size: 12px; margin-bottom: 4px; }
+#impact small {
+  text-transform: uppercase;
+  font-weight: 900;
+  font-size: clamp(10px, 1.55vh, 14px);
+  padding: 3px 10px;
+  color: #fff;
+  background: #0b0e11;
+}
+#impact span { font-size: clamp(9px, 1.35vh, 13px); }
+@media (max-height: 360px) {
+  #trick #trickList button { min-height: 32px; padding: 3px 10px; }
+  #trick #trickList { padding: 7px; }
+  #impact { top: 23%; }
+  .touch.live #choose.long { max-width: 39vw; font-size: 21px; white-space: normal; }
+}

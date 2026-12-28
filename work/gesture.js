@@ -1,0 +1,83 @@
+// All strokes use the deck axes at touchdown, in units of one front swipe.
+// The arrows and live gestures share these four calibration distances.
+// No trick index, current lesson or stance is involved in the transfer.
+export const scoopReach = 0.55, sweepReach = 1, flickReach = 1, doubleReach = 1.34;
+export const snapSlant = 0.38;
+const clamp01 = x => Math.max(0, Math.min(1, x));
+
+export function stroke(rear) {
+  return { rear, x: 0, y: 0, snap: 0, travel: 0, reach: 0, swept: 0, samples: [] };
+}
+
+// Estimate tip velocity over the last 60 ms of actual movement. Ignore
+// stationary holds, isolated/coalesced reports and missing timestamps.
+function speed(samples, x, y, t) {
+  if (!Number.isFinite(t)) return 0;
+  const last = samples.at(-1);
+  if (last && (t < last.t || t - last.t > 80)) samples.length = 0;
+  if (last?.t === t) samples.pop();
+  samples.push({ x, y, t });
+  const cutoff = t - 60;
+  while (samples.length > 2 && samples[1].t <= cutoff) samples.shift();
+  let a = samples[0];
+  if (t - a.t < 8) return 0;
+  if (a.t < cutoff) {
+    const b = samples[1];
+    const u = (cutoff - a.t) / (b.t - a.t);
+    a = { x: a.x + u * (b.x - a.x), y: a.y + u * (b.y - a.y), t: cutoff };
+  }
+  const velocity = 1000 * Math.hypot(x - a.x, y - a.y) / (t - a.t);
+  return Math.tanh((velocity - 7) / 5);
+}
+
+// Positive x points to the nose, positive y to the heel edge. A scoop
+// imparts spin in either direction. A straight pop or slide stays quiet
+// through small finger jitter. Smoothly blend diagonal strokes in between.
+export function sampleStroke(s, x, y, t) {
+  if (x === s.x && y === s.y) return;
+  s.swept += s.x * y - x * s.y;
+  s.x = x;
+  s.y = y;
+  // A straight snap has no sideways drive. Keep its peak separately,
+  // including lifts that reverse direction within one pointer report.
+  if (s.rear && -x > 0.22)
+    s.snap = Math.max(s.snap, (-x + snapSlant * y) / Math.hypot(1, snapSlant));
+  const lift = speed(s.samples, x, y, t);
+  const length = Math.hypot(x, y);
+  if (!length || (!s.rear && x < -0.2 * length)) return;
+  const sideways = Math.abs(y) / length;
+  const u = clamp01(s.rear ? (sideways - 0.46) / 0.51 : (sideways - 0.19) / 0.45);
+  const arc = Math.min(Math.abs(s.swept) / length, 0.75 * length);
+  const drive = (length + 0.18 * arc) * u * u * (3 - 2 * u);
+  // Preserve the strongest part of the brush through fingertip retraction.
+  // A fast finish adds reach, but cannot turn a straight slide into a flip.
+  const reach = drive * (1 + 0.028 * lift);
+  if (Math.abs(s.reach) < reach) s.reach = Math.sign(y) * reach;
+  s.travel = Math.max(s.travel, length);
+}
+
+// Continuous calibration with shallow slopes around familiar swipe lengths.
+// Between them even a fraction of a turn is retained. Past the second mark,
+// the logarithmic response requires increasing effort for each extra turn.
+function turns(reach, first, second) {
+  const distance = Math.abs(reach);
+  const span = second - first;
+  const over = distance - second;
+  if (over > 0) {
+    const extra = 0.08 * over + 0.92 * (Math.hypot(0.21, over) - 0.21);
+    return Math.sign(reach) * (2 + Math.log1p(extra / span) / Math.LN2);
+  }
+  const n = distance > first ? 1 : 0;
+  const length = n ? span : first;
+  const u = (distance - n * first) / length;
+  const curved = u * u * u * (10 + u * (6 * u - 15));
+  const slope = length * 0.08 / (span * Math.LN2);
+  return Math.sign(reach) * (n + slope * u + (1 - slope) * curved);
+}
+
+export function launchImpulse(tail, front) {
+  return {
+    spin: turns(tail.reach, scoopReach, sweepReach),
+    roll: turns(front.reach, flickReach, doubleReach),
+  };
+}

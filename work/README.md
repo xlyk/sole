@@ -1,6 +1,6 @@
 # SOLE • Pier 07
 
-A first-person WebGL skate game for studying eight flatground tricks. Open **SOLE.html** in a WebGL 2 browser on a phone or tablet in landscape. The built game includes every model, texture, font, and sound. You can use it offline.
+A first-person WebGL skate game with freeform flatground tricks and eight guided demos. Open **SOLE.html** in a WebGL 2 browser on a phone or tablet in landscape. The built game includes every model, texture, font, and sound. You can use it offline.
 
 ## Ride with two thumbs
 
@@ -13,17 +13,17 @@ Turning upright pauses the current session. Turn sideways again to resume. If yo
 **New to the controls?** Tap **First ollie** in Practice. Use both arrows and lift both thumbs. The lesson pauses the first ollie when the grip is ready. Touch both halves to finish the guided catch. Your next ollie runs without the pause at your selected speed. Keep the same tail snap and change the front slide to a flick for the kickflip. You can skip any time or restart the lesson in Settings.
 
 1. Touch the white ring on the tail and the lime ring by your front shoe. Either thumb can go down first. Wait for both to touch the board before you move them.
-2. Snap your back thumb out along the white arrow. This presses the tail down and tips the nose up. As you pop, slide your front thumb toward the nose for an **ollie**. Flick off the heel edge for a **kickflip** or the toe edge for a **heelflip**. Both strokes are required.
-3. Lift both thumbs at takeoff. Watch the grip return between your shoes. Two rings light up over the bolts as soon as the board is ready. On a double, wait for the second rotation.
-4. Press anywhere on the grip with one thumb on the nose half and the other on the tail half. Either can land first. Keep both down together briefly. Your check marks and shoes follow your placement. An early catch, a single foot or two thumbs on the same half cannot land the trick.
+2. Snap your back thumb straight back to pop, or scoop it toward your heels for a backside spin (BS) or your toes for frontside (FS). Slide your front thumb toward the nose for an **ollie** or shove-it. Flick off the heel edge for a **kickflip** or the toe edge for a **heelflip**. Both strokes are required.
+3. Lift both thumbs at takeoff. Watch the grip return between your shoes. The bolt rings light up each time the board comes back level and straight enough to catch. A long heel-side flick can land a kickflip on the first pass or a double on the next.
+4. Press anywhere on the grip. The first touch briefly slows the rotation, giving you about 100 ms at 1× to touch the opposite half while holding the first thumb down. Either foot can land first. If the board slips away, lift and try the next pass. Your check marks and shoes follow your placement.
 
 **Catch quality** depends on the timing and how close both feet are to their trucks. The circles show the best spots. Landing over both bolt sets at the right instant scores **Perfect**. As your feet move toward the middle, tips or side edges, your grade falls through **Clean**, **Solid** and **Sketchy**. The less centered foot costs more. A Sketchy catch still counts and keeps the line going, with fewer points.
 
 **Trick speed** carries over between Practice, Challenge and Street. Open the **Settings** gear and tap a speed before you pop. Tap **Done** to resume. In Street the speed applies from the next pop. During a replay the same gear opens a separate playback speed control. Try **1×** for the quickest catch, **0.5×** to learn the timing, or **0.25×** and **0.1×** to study the rotation. The snap stays responsive. The speed changes both the wait for the grip and how long you have to catch. Street approach speed, rail balance and replay playback are independent.
 
-Tap the trick name to change your setup and the arrows. A straight slide still gives you an ollie if a kickflip was called. A wrong trick breaks your Challenge line. In Practice you still see the grade for the trick you landed and a change to make on your next attempt. A missed catch leaves one correction on screen until your next setup.
+Practice starts in **Free skate**. Tap the name to choose from eight guides or return to Free skate. The arrows suggest movements. You can land a different trick, see its grade and get a correction for the guide you chose. A wrong trick breaks a Challenge line. A missed catch leaves feedback until your next setup.
 
-A longer flick brings the flip around sooner. The catch still opens only when the visible deck has almost leveled out and the final rotation is coming to an end. A stronger flick on a tre can finish the roll early, but you still have to wait for the spin.
+Distance, speed and the shape of your strokes set the rotation. A wider scoop gives you more spin. A longer flick gives you more flip. Combine the two and watch for the board to line up on both axes. The game names the rotation you actually stop. Combinations without a familiar name get a description such as **FS 540 double heelflip**. Some gestures leave the board sideways or upside down at landing.
 
 | Back thumb | Front thumb | Trick |
 | --- | --- | --- |
@@ -34,11 +34,17 @@ A longer flick brings the flip around sooner. The catch still opens only when th
 | Short scoop toward your heels | Flick off the heel edge | Varial kickflip |
 | Wide sweep toward your heels | Slide toward the nose | 360 shove-it |
 | Wide sweep toward your heels | Flick off the heel edge | Tre flip |
-| Snap back | Select Double kickflip and flick the full arrow off the heel edge | Double kickflip |
+| Snap back | Long heel-side flick, catch the second pass | Double kickflip |
+| Snap back | Long toe-side flick, catch the second pass | Double heelflip |
+| Short scoop toward your toes | Slide toward the nose | Frontside shove-it |
+| Short scoop toward your toes | Flick off the heel edge | Hardflip |
+| Short scoop toward your toes | Flick off the toe edge | Varial heelflip |
+| Short scoop toward your heels | Flick off the toe edge | Inward heelflip |
+| Wide sweep toward your toes | Flick off the toe edge | Laser flip |
 
 ### Study a trick
 
-Tap **Watch demo** to study a complete trick with an automatic catch. Use the rings in Practice to try it yourself. Drag the timeline or tap a phase to freeze it. Open **Settings** for the two Practice tools. **Paths** shows the front shoe in lime and the back shoe in white. **Trace** lets you move the rider along the path by hand. For a tre or varial flip, switch between **Trace front** and **Trace back** to follow the flick or the scoop. The small dot follows the other shoe. The percentage measures how closely your pointer follows the line on screen. Turn off Trace in Settings or tap **Ride** to exit a trace or demo and skate again.
+Pick a guide and tap **Watch demo** to study a complete trick with an automatic catch. Use the rings in Practice to try it yourself. Drag the timeline or tap a phase to freeze it. Open **Settings** for the two Practice tools. **Paths** shows the front shoe in lime and the back shoe in white. **Trace** lets you move the rider along the path by hand. For a tre or varial flip, switch between **Trace front** and **Trace back** to follow the flick or the scoop. The small dot follows the other shoe. The percentage measures how closely your pointer follows the line on screen. Turn off Trace in Settings or tap **Ride** to exit a trace or demo and skate again.
 
 While watching a demo, listen for each foot to land. The two shoe rings follow those same instants if you mute the game or scrub backward. On browsers with vibration support, **Settings → Haptics** enables a short pulse on a live landing. It starts off. Reduced motion keeps the grade visible without the animated stamp.
 
@@ -50,7 +56,7 @@ In **Challenge**, land five called tricks in a row. A centered catch and a faste
 
 The result shows your previous attempt on this exact order. Your highest points can include a partial line, while **Best full line** only counts five landed tricks. **Clean tricks** counts the distinct tricks you have landed Clean or Perfect in Challenge. Records stay on your device when storage is available.
 
-In **Street**, choose one of three routes. **Called** requires each trick as shown. **Own line** accepts any of the eight tricks on every obstacle. Match the suggested trick for a 150-point bonus before multipliers. Repeating the previous trick costs 20% of that landing’s points. The two rules have separate records and replays. In Own line, lift to finish the gesture. Extend the heel-side flick well beyond a normal kickflip stroke to get a double.
+In **Street**, choose one of three routes. **Called** requires each trick as shown. **Own line** accepts any rotation you catch and land on each obstacle. Match the suggested trick for a 150-point bonus before multipliers. Repeating the previous trick costs 20% of that landing’s points. The two rules have separate records and replays. A different trick with the same number of turns still counts as variety if the direction changes.
 
 Tap **Start line**. When the two setup arrows appear, put both thumbs on the board. Complete the called gesture as the approach marker enters the band. Lift both thumbs and catch both halves as the grip returns. On rails and manual pads, **keep both thumbs down where you caught the board**. Slide them together a little in the direction of the arrow between your shoes. Bring them back toward where you first pressed when the arrow changes to **HOLD**. A small shift is enough. If a thumb slips, quickly replant it on its half. Regripping does not change your catch score. Lift when both rings disappear. Watch the nose rise and fall on a manual as you shift your weight. Finish to replay the line or tap a result to study the timing of a trick.
 
@@ -68,7 +74,7 @@ With a connected keyboard, press **P** to save a clean view at the current aspec
 
 ## What the animation shows
 
-The board pivots on its rear axle, strikes the ground with the tail and follows a gravity arc. Flip and spin are separate rotations. Shoe placement samples the curved grip surface under a shaped sole. The ankle, knee and hip motion drives the leg mesh at runtime. The paths are projections of selected points on each shoe. On touchscreens, the deck projection defines the contact areas and flick directions. The two-thumb gesture selects a hand-authored takeoff. The remaining roll, spin, pitch and height curve determine when the grip is ready. The shoes wait above the board until a fresh touch brings each shoe down. The same two contacts steer the balance on rails and manual pads.
+The board pivots on its rear axle, strikes the ground with the tail and follows a gravity arc. Flip and spin are separate rotations. Shoe placement samples the curved grip surface under a shaped sole. The ankle, knee and hip motion drives the leg mesh at runtime. The paths are projections of selected points on each shoe. On touchscreens, the deck projection defines the contact areas and flick directions. Live attempts track signed half-turns of board spin and full turns of flip independently through takeoff and flight. Catch timing comes from the overlap of spin, roll, pitch and shoe clearance. The board settles into the caught position before wheel contact. Demos use authored trajectories. Independent body rotations and midair re-flicks are outside this model. The shoes wait above the board until a fresh touch brings each shoe down. The same two contacts steer the balance on rails and manual pads.
 
 These are examples of footwork. Real skaters differ in setup, jump height, timing and which foot meets the grip first. The animation has no motion capture or biomechanical validation. The visible pose, path markers and game scoring windows are visual aids. Practice and Challenge share a flatground area with boundaries. Street uses scripted routes, timed tricks and a balance mechanic. There is no general grind, ramp or ragdoll simulation. The game stores the best challenge score locally when browser storage is available.
 
@@ -97,7 +103,8 @@ The build writes `../outputs/SOLE.html` next to the source folder. No local serv
 | game.html, game.css, menus.css, icons.js | Opening mode selector, Settings dialog, feedback and controls |
 | game.js, coach.js | Practice, first ollie, contextual corrections, riding, timeline, scoring and haptics |
 | challenge.js, challenge.html, challenge.css | Challenge sets, daily order, progress, results and sharing |
-| thumbs.js | Projected two-thumb gestures and board hit testing |
+| thumbs.js, gesture.js | Projected two-thumb gestures, stroke measurement and board hit testing |
+| flight.js, recognition.js | Continuous board rotation, catches, trick names, scoring values and missed rotations |
 | trace.js | Interactive shoe paths and pointer scoring |
 | line.js, course.js | Street routes, scoring, replay and obstacle geometry |
 | street.js, street.html, street.css, street-fx.js | Street controls, overlays and effects |
@@ -118,9 +125,9 @@ The build writes `../outputs/SOLE.html` next to the source folder. No local serv
 
 ## Check a build
 
-Run `npm run test:logic` for deterministic input, poses, timing, all 120 Street choices, interruption recovery, challenge history and the daily rotation. Run `npm run test:mobile` and `npm run test:street` for the corresponding Chrome suites. These tests use mobile emulation. They do not measure performance on a physical phone.
+Run `npm run test:logic` for deterministic input, poses, timing, signed spin and flip combinations, Street calls, interruption recovery, challenge history and the daily rotation. Run `npm run test:mobile` and `npm run test:street` for the corresponding Chrome suites. These tests use mobile emulation. They do not measure performance on a physical phone.
 
-Use `node touch-test.mjs --lesson` for the first ollie, release, real-time retry, kickflip transfer, muted cues and haptic event checks. Use `--coaching` for specific corrections, including the right catch on the wrong trick. Use `node street-test.mjs creative` for Own line, separate bests and replays.
+Use `node touch-test.mjs --free` for different catches with the same stroke, combinations outside the guides and missed rotations. Add `--fisheye` to repeat with the wide lens. Use `node touch-test.mjs --lesson` for the first ollie, release, real-time retry, kickflip transfer, muted cues and haptic event checks. Use `--coaching` for specific corrections, including the right catch on the wrong trick. Use `node street-test.mjs creative` for Own line, separate bests and replays.
 
 Run `node menu-test.mjs` for the desktop QR, rotate prompt, mid-session pauses, mode changes, landscape layouts and graphics scaling.
 

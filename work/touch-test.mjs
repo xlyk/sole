@@ -279,10 +279,11 @@ async function check(width, height, nativeStance) {
     }
     await noGauge();
   }
+  let targetPass = null;
   async function targets() {
-    const snapshot = await waitUntil(() => {
+    const snapshot = await waitUntil((want) => {
       const signal = document.querySelector('#onGrip[data-ready="true"]');
-      if (!signal) return false;
+      if (!signal || (want && (+signal.dataset.spin !== want[0] || +signal.dataset.roll !== want[1]))) return false;
       const circle = (id) => {
         const pad = document.getElementById(id);
         if (!pad || !pad.hasAttribute('cx') || !pad.hasAttribute('cy')) return null;
@@ -295,7 +296,7 @@ async function check(width, height, nativeStance) {
       if (!front || !back) return false;
       window.thumbLog.plants.length = 0;
       return { front, back, planted: signal.dataset.planted, fingers: window.thumbLog.active.size };
-    });
+    }, targetPass, 4200);
     const snapshotData = await snapshot.jsonValue();
     const { front, back } = snapshotData;
     assert.equal(front[0] < back[0], (await text('#stance')).includes('Regular'),
@@ -396,6 +397,7 @@ async function check(width, height, nativeStance) {
     const shots = kind === 'landed' && name === 'Kickflip' && mode === 'challenge' && stance === nativeStance;
     if (shots) await capture('setup');
     if (lineIndex) await capture(name + '-pads');
+    targetPass = { 'Double kickflip': [0, 2], '360 shove-it': [2, 0], 'Tre flip': [2, 1] }[name] || null;
     await launch(p, first, name, shots, kind === 'held');
     await catchBoard(kind, first === 'tail' ? 'front' : 'back', shots);
     const expected = {
@@ -474,6 +476,7 @@ async function check(width, height, nativeStance) {
     });
     await tap('#lesson');
     await tap('#lesson');
+    await freePads();
     assert.equal(await page.locator('#lesson').isVisible(), false);
     await tap('#settings');
     await tap('#audioSetting');
@@ -481,6 +484,11 @@ async function check(width, height, nativeStance) {
     await tap('#learnOllie');
     await capture('lesson');
     let pads = await padsFor(nativeStance, 'Ollie');
+    // An imperfect snap must still trigger the guided pause on an ollie.
+    const dx = pads.front.x - pads.tail.x, dy = pads.front.y - pads.tail.y;
+    const offset = (nativeStance === 'Regular' ? 9 : -9) / Math.hypot(dx,dy);
+    pads.snap.x += dy * offset;
+    pads.snap.y -= dx * offset;
     await launch(pads, 'tail', 'Ollie', false, true);
     await targets();
     assert.match((await state()).phase, /Lift both/);
@@ -511,7 +519,7 @@ async function check(width, height, nativeStance) {
     assert.deepEqual(await page.evaluate(() => window.buzzes), [16]);
     await launch(pads, 'front', 'Kickflip', false, false);
     await catchBoard('landed', 'back', false);
-    await padsFor(nativeStance, 'Kickflip');
+    await freePads();
     assert.deepEqual(await page.evaluate(() => window.buzzes), [16,16]);
     assert.equal(await page.locator('body.lesson').count(), 0);
     await tap('#play');
@@ -521,6 +529,83 @@ async function check(width, height, nativeStance) {
     assert.deepEqual(await page.evaluate(() => window.buzzes), [16,16]);
     await tap('#rideAgain');
     console.log('PASS', size, label, held, 'ms freeze, unassisted retry, transfer, muted demo and haptics');
+  }
+  async function freePads() {
+    await waitUntil(() => document.querySelector('#name').textContent === 'Free skate' &&
+      +document.querySelector('#seek').value === 0 && document.querySelector('#thumbPads:not([hidden])') &&
+      ['scoopArrow','thumbArrow'].every(id => document.getElementById(id).hasAttribute('hidden')));
+    await frame();
+    await noGauge();
+    const positions = await page.evaluate(() => ['tailPad','frontPad'].map(id =>
+      ['cx','cy'].map(attr => +document.getElementById(id).getAttribute(attr))));
+    return positions.map((xy, i) => point(i + 1, ...xy));
+  }
+  async function freeChecks() {
+    const goofy = nativeStance === 'Goofy';
+    if (!(await text('#stance')).includes(nativeStance)) await tap('#stance');
+    await freePads();
+    await capture('free');
+    const first = goofy ? 'front' : 'tail';
+    // Use only the two neutral contact positions. No tutorial arrow or trick ID.
+    for (const [scoop, flick, spin, roll, expected] of [
+      [0, 1.34, 0, 1, 'Kickflip'], [0, 1.34, 0, 2, 'Double kickflip'],
+      [-0.55, 1, -1, 1, 'Hardflip'], [0.55, -1, 1, -1, 'Inward heelflip'],
+      [-1, -1, -2, -1, 'Laser flip'], [0, -1.34, 0, -2, 'Double heelflip'],
+      [1.62, 1, 3, 1, 'BS 540 flip'], [0, 1.85, 0, 3, 'Triple kickflip'],
+      [0, 0.64, 0, 0, 'Under-rotated'],
+    ]) {
+      label = 'free-' + expected;
+      const [tail, front] = await freePads();
+      assert.equal(tail.x < front.x, goofy);
+      const dx = front.x - tail.x, dy = front.y - tail.y;
+      const distance = Math.hypot(dx, dy);
+      const unit = Math.min(85, Math.max(48, distance * 0.786 / 0.444 * 0.21));
+      const stroke = (pad, x, y, strength) => {
+        const k = strength * unit / distance / Math.hypot(x, y);
+        if (goofy) y *= -1;
+        return point(pad.id, pad.x + k * (x * dx + y * dy), pad.y + k * (x * dy - y * dx));
+      };
+      const snap = scoop ? stroke(tail, 0, scoop, Math.abs(scoop)) : stroke(tail, -1, 0.38, 0.83);
+      const edge = stroke(front, 1, Math.sign(flick) * 0.92, Math.abs(flick));
+      await launch({tail, front, snap, flick:edge}, first, 'Free skate', false, false);
+      if (expected === 'Under-rotated') {
+        await progress(980);
+        assert.match(await text('#phase'), /Under-rotated/);
+        assert.match(await text('#tip'), /0\.\d+ kickflip/);
+        assert.equal(await text('#name'), 'Free skate');
+      } else {
+        if (expected === 'Double kickflip') {
+          // Check the first turn, lift without securing, then catch the second.
+          targetPass = [0,1];
+          const check = await targets();
+          await down(check.back);
+          await waitUntil(() => document.querySelector('#onGrip').dataset.planted === 'back', null, 1200);
+          await up();
+        }
+        targetPass = [spin,roll];
+        await catchBoard('landed', 'front', false);
+        await progress(980);
+        assert.equal(await text('#name'), expected);
+        assert.equal(await text('#impact small'), expected);
+        assert.match(await text('#phase'), /Perfect|Clean/);
+        if (expected === 'Hardflip') await capture('free-result');
+      }
+      console.log('PASS', size, label, await text('#phase'), await text('#tip'));
+    }
+    // A correct launch does not grant the call before the board is caught.
+    label = 'challenge-single-on-double';
+    const guided = await setup(nativeStance, 'challenge', 'Double kickflip');
+    await launch(guided, first, 'Double kickflip', false, false);
+    targetPass = [0,1];
+    await catchBoard('landed', 'back', false);
+    await progress(980);
+    assert.equal(await text('#name'), 'Kickflip');
+    assert.match(await text('#phase'), /Landed Kickflip/);
+    assert.match(await text('#points'), /^0 pts/);
+    await page.locator('#fivePanel').waitFor({timeout:5000});
+    assert.match(await text('#fiveHint'), /Called Double kickflip.*Catch the second/);
+    assert.equal(await text('#fiveTitle'), 'Line broken');
+    console.log('PASS', size, label, 'actual trick shown, zero points');
   }
   async function watch() {
     label = 'watch-exit';
@@ -538,6 +623,7 @@ async function check(width, height, nativeStance) {
     await chooseMode('practice', true);
     assert.equal(await page.locator('#fisheye').getAttribute('aria-pressed'), 'false');
     if (fisheye) {
+      await setup('Regular', 'practice', 'Kickflip');
       // Test a live lens change in both stances as well as the saved setting.
       for (const stance of ['Regular', 'Goofy']) {
         if (!(await text('#stance')).includes(stance)) await tap('#stance');
@@ -583,6 +669,11 @@ async function check(width, height, nativeStance) {
         log.plants.push(grip.dataset.planted);
       }).observe(grip, { attributes: true, attributeOldValue: true, attributeFilter: ['data-planted'] });
     });
+    if (process.argv.includes('--free')) {
+      await freeChecks();
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (process.argv.includes('--coaching')) {
       const first = nativeStance === 'Regular' ? 'tail' : 'front';
       for (const kind of ['partial','held','same-side','nonoverlap','late','early','landed']) {
@@ -597,7 +688,7 @@ async function check(width, height, nativeStance) {
       const pads = await padsFor(nativeStance, 'Kickflip');
       const {front, tail} = pads;
       pads.flick = point(2, front.x + (front.x-tail.x)*0.45, front.y + (front.y-tail.y)*0.45);
-      await launch(pads, first, 'Ollie', false, false);
+      await launch(pads, first, 'Kickflip', false, false);
       await catchBoard('landed', 'front', false);
       await progress(1000);
       await padsFor(nativeStance, 'Kickflip');

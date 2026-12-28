@@ -327,7 +327,7 @@ function flipEase(u) {
   return u * u * (3 - 2 * u) * 0.55 + linear * 0.45;
 }
 const popAt = (t) => smooth(t, 0.334, 0.411);
-function pitchAt(t, sh, pop) {
+export function pitchAt(t, sh, pop = popAt(t)) {
   return (
     peakPitch * pop * (1 - smooth(t, 0.412, sh ? 0.555 : 0.601)) -
     0.067 * smooth(t, 0.56, 0.68) * (1 - smooth(t, 0.695, 0.927))
@@ -476,6 +476,29 @@ function lateStep(obj, x, off) {
   blend(obj, tmp, off);
   obj.position.y = h;
 }
+// Signed impulses drive how far and which way each shoe moves. Board
+// rotation is independent of the example selected for foot placement.
+function livePath(tr, spin, roll) {
+  const scoop = clamp(Math.abs(spin)), flick = clamp(Math.abs(roll));
+  const wrap = clamp(Math.abs(spin) / 2);
+  // Even a quarter turn can put the high edge between the soles.
+  const tuck = clamp(3 * Math.abs(spin) + 7 * Math.abs(roll));
+  const height = 0.064 + 0.116 * tuck + 0.024 * flick;
+
+  return {
+    reach: mix(0.134, 0.206, flick) - 0.04 * scoop,
+    outX: mix(-0.25, -0.328, flick) + 0.069 * scoop,
+    outZ: mix(0.012, Math.sign(roll) * (0.232 - 0.074 * scoop), flick),
+    frontLift: height,
+    rise: 0.176 + 0.038 * flick,
+    tailX: tr.path?.tailX ?? (tr.spin ? 0.319 : 0.329),
+    tailZ: tr.path?.tailZ ?? (tr.spin ? -0.021 : 0.053),
+    scoop: Math.sign(spin) * (0.16 * scoop + 0.082 * wrap),
+    sweepX: 0.255 - 0.077 * scoop - 0.057 * wrap,
+    sweepYaw: Math.sign(spin) * 0.53 * scoop,
+    rearLift: height + 0.012 * scoop,
+  };
+}
 export function pose(
   tr,
   t,
@@ -491,20 +514,22 @@ export function pose(
     plants = null,
     placement = null,
     flick = 1,
+    flight: live = null,
   } = {},
 ) {
-  const sh = tr.spin || 0,
-    path = tr.path,
-    isTre = sh === 2 && tr.roll === 1,
-    flatSpin = sh === 2 && !tr.roll,
-    double = tr.roll === 2,
-    varial = sh === 1 && tr.roll === 1,
-    kick = tr.roll > 0,
-    heel = tr.roll === -1,
-    ollie = !tr.roll && !sh;
+  const sh = live?.input.spin ?? (tr.spin || 0),
+    flip = live?.input.roll ?? (tr.roll || 0),
+    path = live ? livePath(tr, sh, flip) : tr.path,
+    isTre = !live && sh === 2 && flip === 1,
+    flatSpin = (live ? !!sh : sh === 2) && !flip,
+    double = live ? Math.abs(flip) >= 1.5 : flip === 2,
+    varial = !live && sh === 1 && flip === 1,
+    kick = flip > 0,
+    heel = flip < 0,
+    ollie = !flip && !sh;
   const pop = popAt(t),
     slide = smooth(t, 0.354, double ? 0.493 : 0.52),
-    lift = smooth(t, 0.407, double ? 0.535 : sh ? 0.545 : 0.57);
+    lift = smooth(t, 0.407, live && !ollie ? 0.503 : double ? 0.535 : sh ? 0.545 : 0.57);
   const air = unit(t, 0.411, 0.96),
     boardArc = 4 * air * (1 - air);
   const pitch = pitchAt(t, sh, pop);
@@ -512,9 +537,14 @@ export function pose(
     t < 0.411
       ? wh + axle * Math.sin(pitch) + truck * Math.cos(pitch)
       : mix(contactY, 0.09, air) + rise * boardArc;
-  const spin = spinAt(t);
-  const roll = rollAt(tr, t, flick);
-  const yaw = yawAt(sh, spin);
+  const spin = live?.spin ?? spinAt(t);
+  // Let an uncaught board tumble clear of the shoes. Reset the same end
+  // forward only as the rider steps back on after a bail.
+  const bail = live && miss && !live.caught;
+  const reset = bail ? smooth(settle, 0, 0.26) : 0;
+  const roll = live ? mix(live.roll, Math.round(live.roll), reset) * 2 * Math.PI : rollAt(tr, t, flick);
+  const yaw = live ? -mix(live.spin, 2 * Math.round(live.spin / 2), reset) * Math.PI : yawAt(sh, spin);
+  const turnOver = live ? !!(Math.round(live.spin) % 2) : sh === 1;
   const late = miss === 'late';
   const interactive = caughtAt != null || plants != null;
   const early = miss && !late;
@@ -523,7 +553,9 @@ export function pose(
   const stepOut = miss ? smooth(t, late ? 0.967 : clearAt, late ? 1.07 : 0.96 + delay * 0.63) : 0;
   const dx = (axle * (1 - Math.cos(peakPitch)) - truck * Math.sin(peakPitch)) * pop * (1 - air);
   // Yaw about vertical, pitch the nose up, then flip about the deck's long axis.
-  deck.position.set(dx, y, sh ? -0.045 * boardArc : 0);
+  const drift = bail ? 0.298 * smooth(t, catchEnd, 1.041) * (1 - smooth(settle, 0.26, 0.486)) : 0;
+  const floor = bail ? 0.108 * Math.abs(Math.sin(roll)) + Math.max(0.09 * Math.cos(roll), -0.063 * Math.cos(roll)) : 0;
+  deck.position.set(dx, Math.max(y, floor), (sh ? -0.045 * boardArc : 0) - drift);
   deck.quaternion.copy(turn(Y, yaw)).multiply(turn(Z, -pitch)).multiply(turn(X, roll));
   const reach = path?.reach ?? (kick ? 0.204 : heel ? 0.209 : 0.134);
   const slideX = tr.x - reach * slide;
@@ -545,22 +577,26 @@ export function pose(
     plant(front, slideX, heelEdge, ankle - 0.8 * yaw, bank, toe, tmp3);
   } else {
     // Start the double with a single, earlier snap through the nose pocket.
-    const lateral = double ? 0.125 : kick ? 0.113 : heel ? -0.168 : -0.007;
+    const lateral = heel ? -0.168 : double ? 0.125 : kick ? 0.113 : -0.007;
     const z = tr.z + lateral * smooth(t, 0.413, double ? 0.495 : 0.524);
     plant(front, slideX, z, ankle, bank, toe, tmp3);
   }
-  const diverge = varial
-    ? smooth(t, 0.435, 0.474)
-    : double
-      ? smooth(t, 0.435, 0.49)
-      : smooth(t, sh ? 0.376 : ollie ? 0.465 : 0.448, sh ? 0.463 : ollie ? 0.555 : 0.506);
-  const retract = smooth(t, double ? 0.598 : 0.56, sh ? 0.773 : 0.842);
+  let diverge;
+  if (live && !ollie) diverge = smooth(t, sh ? 0.386 : 0.424, sh ? 0.456 : 0.481);
+  else if (varial || double) diverge = smooth(t, 0.435, varial ? 0.474 : 0.49);
+  else diverge = smooth(t, sh ? 0.376 : ollie ? 0.465 : 0.448, sh ? 0.463 : ollie ? 0.555 : 0.506);
+  const retract = live ? smooth(t, 0.566, 0.786) : smooth(t, double ? 0.598 : 0.56, sh ? 0.773 : 0.842);
   const ff = smooth(t, 0.392, double ? 0.542 : 0.57);
   const outX = path?.outX ?? (isTre ? -0.246 : sh ? -0.207 : ollie ? -0.25 : kick ? -0.344 : -0.323);
   const outZ = path?.outZ ?? (isTre ? 0.153 : sh ? -0.017 : ollie ? 0.01 : kick ? 0.233 : -0.237);
   const clearance = path?.frontLift ?? (isTre ? 0.178 : sh ? 0.116 : ollie ? 0.04 : 0.15);
   const h = path?.rise ?? (isTre ? 0.143 : sh ? 0.181 : kick ? 0.217 : 0.182);
   let fY = y + h * (1 - ff) + clearance * ff + 0.027 * Math.sin(ff * Math.PI);
+  if (live && flip) {
+    // Lift off the nose as the high rail starts sweeping past the toe.
+    const tip = 0.025 + 0.041 * clamp(Math.abs(flip) / 3);
+    fY += tip * smooth(t, 0.44, 0.479) * (1 - smooth(t, 0.504, 0.561));
+  }
   let fX = mix(tr.x - 0.037, outX, ff),
     fZ = mix(tr.z, outZ, ff);
   float(
@@ -582,7 +618,7 @@ export function pose(
   const eitherPocket = !!path || sh === 1;
   // The kicking leg stays over the toe as the tail pivots beneath it. Keep
   // most of the rail's change in angle out of the ankle joint.
-  plant(back, bx, bz, -0.127, -0.344 + 0.9 * pitch, -0.108 - 0.32 * heelRise, deck, eitherPocket);
+  plant(back, bx, bz, -0.127, -0.344 + 0.9 * pitch, -0.108 - 0.32 * heelRise, live ? tmp3 : deck, eitherPocket);
   const sweep = smooth(t, 0.375, 0.538),
     scoop = path?.scoop ?? (sh ? (isTre ? 0.265 : 0.208) : 0);
   const rearReturn = smooth(t, double ? 0.59 : 0.552, double ? 0.785 : sh ? 0.843 : 0.746);
@@ -610,20 +646,28 @@ export function pose(
     mix(-0.55, -0.1, lift) * (1 - rearReturn),
   );
   blend(back, tmp, smooth(t, 0.4, 0.464));
-  const contacts = demoContacts(tr);
   // Stay above the edge if the grip returns late. A spinning board still
   // needs the full scoop to clear the soles, even with a quicker flick.
-  const advance = tr.roll ? flickShift(flick) : 0;
+  const advance = !live && tr.roll ? flickShift(flick) : 0;
   const shift = sh ? Math.min(advance, 0) : advance;
-  const fCatch = contacts.front - shift;
-  const bCatch = contacts.back - shift;
-  if (t > 0.57) {
+  if (t > (live ? 0.54 : 0.57)) {
     // Catch over the axles in the skater's frame. A half turn swaps the
     // nose and tail under the skater, while both feet stay on their own sides.
-    tmp3.quaternion.copy(turn(Z, sh === 1 ? pitch : -pitch));
+    tmp3.quaternion.copy(turn(Z, turnOver ? pitch : -pitch));
+    if (live) {
+      // Solve real sole contact on the still tilted grip, swapping deck
+      // ends on odd half-turns. Ease off this frame on a slipped catch.
+      const alignment = Math.max(Math.abs(live.roll - Math.round(live.roll)), Math.abs(live.spin - Math.round(live.spin)));
+      const contact = 1 - smooth(alignment, 0.085, 0.2);
+      if (contact > 0) {
+        const frame = deck.quaternion.clone();
+        if (turnOver) frame.multiply(turn(Y, Math.PI));
+        tmp3.quaternion.slerp(frame, contact);
+      }
+    }
     // Aim in the rider's frame, before mirroring. Limit inward reach more
     // than outward reach so even two touches at the centre leave shoe room.
-    const aim = placement && plants ? (ollie ? smooth(t, 0.63, 0.68) : smooth(t + shift, 0.738, 0.795)) : 0;
+    const aim = placement && plants ? (live ? 1 : ollie ? smooth(t, 0.63, 0.68) : smooth(t + shift, 0.738, 0.795)) : 0;
     function catchFoot(obj, point, pressure, x, z, yaw, toe) {
       const amount = point ? aim * clamp(pressure) : 0;
       if (!amount || (point.x === Math.sign(x) * axle && point.z === 0)) {
@@ -642,7 +686,24 @@ export function pose(
     }
     catchFoot(tmp, placement?.front, plants?.front, -0.183, 0.016, 0.122, -0.025);
     catchFoot(tmp2, placement?.back, plants?.back, 0.181, 0.013, -0.086, -0.03);
-    if (!early || interactive) {
+    if (live) {
+      // Keep the board visible on each unclaimed turn. First pressure
+      // follows the grip and the other shoe stays clear until it lands.
+      const at = live.caughtAt ?? caughtAt;
+      const close = live.caught && Number.isFinite(at) ? smooth(t - at, 0, 0.066) : 0;
+      const reach = smooth(t, 0.556, 0.724);
+      for (const [shoe, target, side, weight] of [
+        [front, tmp, -1, plants?.front], [back, tmp2, 1, plants?.back],
+      ]) {
+        const press = Math.max(close, clamp(weight || 0));
+        shoe.position.x += side * 0.055 * reach;
+        shoe.position.z += 0.107 * reach;
+        shoe.rotateX(-0.133 * reach);
+        blend(shoe, target, press);
+      }
+    } else if (!early || interactive) {
+      const contacts = demoContacts(tr);
+      const fCatch = contacts.front - shift, bCatch = contacts.back - shift;
       const f = smooth(t, fCatch - 0.122, fCatch);
       // Keep the rear shoe tucked until the second flip clears the wheels.
       const b = smooth(t, bCatch - (double ? 0.092 : 0.122), bCatch);
@@ -700,6 +761,10 @@ export function pose(
     // Lift, shift and replace one foot at a time between repetitions.
     const u = smooth(settle, 0, 0.54),
       v = smooth(settle, 0.46, 1);
+    if (live && miss) {
+      tmp3.position.set(0, 0.09, 0);
+      tmp3.quaternion.identity();
+    }
     plant(tmp, tr.x, tr.z, tr.a, 0, 0, tmp3);
     plant(tmp2, bx, bz, -0.127, -0.344, -0.108, tmp3, eitherPocket);
     blend(back, tmp2, miss ? smooth(u, 0.12, 1) : u);

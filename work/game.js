@@ -1,3 +1,5 @@
+import { createFlight, updateImpulse, advanceFlight, checkFoot, releaseFoot, secureFlight, missFlight } from './flight.js';
+import { recognize, missAdvice, rotationText } from './recognition.js';
 import { createChallenge } from './challenge.js';
 import { correction, cleanerCatch, landingFeedback } from './coach.js';
 import { boardControls, catchAdvice, touchDevice, moveHint } from './thumbs.js';
@@ -15,12 +17,9 @@ import {
   clamp,
   smooth,
   mix,
-  catchReady,
   demoContacts,
-  gripStartAt,
   catchGrade,
   catchEnd,
-  liveTrickRate,
 } from './motion.js';
 import { icon } from './icons.js';
 import { enable, sound, rolling, orientSound } from './audio.js';
@@ -35,7 +34,8 @@ const keys = new Set(),
   rates = [0.1, 0.25, 0.5, 1];
 const state = {
   idx: 0,
-  flick: 1,
+  flight: null,
+  free: true,
   traceFoot: 'back',
   style: 0,
   quality: 0,
@@ -58,10 +58,14 @@ const state = {
 };
 const s = state;
 document.body.classList.toggle('touch', touchDevice);
+// The chosen drill remains independent of the measured rotation throughout
+// the attempt. idx is also the demo to study when free skating.
+let freePractice = true, landed = null, pendingPoints = 0;
 let called = null,
   study = false;
 function watch(enabled) {
   study = enabled;
+  title();
   document.body.classList.toggle('study', enabled);
   show('rideAgain', enabled && touchDevice);
 }
@@ -136,8 +140,8 @@ function makeMenu(id, items, onSelect) {
     const b = document.createElement('button');
     b.textContent = name;
     const key = document.createElement('kbd');
-    key.textContent = i + 1;
-    if (id === 'trickList') b.append(key);
+    key.textContent = i;
+    if (id === 'trickList' && i) b.append(key);
     b.onclick = () => {
       onSelect(i);
       closePops();
@@ -147,8 +151,8 @@ function makeMenu(id, items, onSelect) {
 }
 makeMenu(
   'trickList',
-  tricks.map((tr) => tr.name),
-  (i) => select(i),
+  ['Free skate', ...tricks.map((tr) => tr.name)],
+  (i) => select(i - 1, i === 0),
 );
 makeMenu(
   'rates',
@@ -229,6 +233,13 @@ function clearNote() {
   feedback = null;
   document.body.classList.remove('feedback');
 }
+let beforeLesson;
+function leaveLesson() {
+  if (!lesson) return;
+  lesson = '';
+  freePractice = beforeLesson.free;
+  s.idx = beforeLesson.idx;
+}
 function startLesson() {
   if (inRun || challenge || called !== null || thumbs.active()) return;
   $('settingsPanel').close();
@@ -237,6 +248,8 @@ function startLesson() {
   if (guides) toggleGuides();
   if (loop) toggleLoop();
   reset();
+  if (!lesson) beforeLesson = { free: freePractice, idx: s.idx };
+  freePractice = false;
   lesson = 'guided';
   offer = false;
   try { localStorage.setItem(lessonKey, '1'); } catch {}
@@ -266,12 +279,16 @@ function drawFoot() {
   show('paths', drawMode);
   show('toast', false);
   pencil.reset();
+  title();
   hud();
 }
 const race = streetController({
   s, keys, visualSetting, closePops, trickRate: () => rate, onLand: vibrate,
   catchInterrupted: () => thumbs.issue() === 'cancelled',
-  catchHint: () => catchAdvice(thumbs.issue(), s.placement).tip,
+  catchHint: (flight, full) => {
+    const note = diagnoseMiss(flight);
+    return full ? note.label + ' · ' + note.tip : note.tip;
+  },
 });
 const thumbs = boardControls(s, {
   phase() {
@@ -282,7 +299,7 @@ const thumbs = boardControls(s, {
     return '';
   },
   street: () => inRun,
-  assisted: () => lesson === 'guided' && called === s.idx,
+  assisted: () => lesson === 'guided' && landed?.idx === 4,
   prepare() {
     drag = null;
     show('toast', false);
@@ -300,23 +317,32 @@ const thumbs = boardControls(s, {
     phase = -1;
     hud();
   },
-  launch(index, flick) {
-    if (inRun) return race.launch(index, flick);
-    s.flick = flick;
+  launch(input) {
+    if (inRun) return race.launch(input);
     called = s.idx;
-    s.idx = index;
+    s.flight = createFlight(input, s.t);
     begin(true);
-    refresh();
+    hud();
   },
-  flick(value) {
-    s.flick = value;
-    if (inRun) race.flick(value);
+  impulse(input) {
+    if (inRun) return race.impulse(input);
+    if (s.flight) updateImpulse(s.flight, input);
   },
-  plant: foot => inRun ? race.plant(foot) : sound(foot === 'front' ? 'plantFront' : 'plantBack'),
+  plant(foot) {
+    if (inRun) return race.plant(foot);
+    if (s.flight && checkFoot(s.flight)) {
+      sound(foot === 'front' ? 'plantFront' : 'plantBack');
+      return true;
+    }
+    return false;
+  },
+  unplant() {
+    if (inRun) return race.unplant();
+    if (s.flight) releaseFoot(s.flight);
+  },
   catchBoard(placement) {
     if (inRun) return race.catchBoard(placement);
-    catchNow(placement);
-    return !s.miss;
+    return catchNow(placement);
   },
   hint: (msg) => {
     if (!inRun) say(msg, 1200);
@@ -346,6 +372,7 @@ function enterStreet() {
   v = 0;
   practiceSnapshot = { ...s };
   inRun = true;
+  s.free = false;
   lessonButtons();
   show('studyCues', false);
   document.body.classList.remove('street');
@@ -419,23 +446,32 @@ function stages() {
     $('labels').append(btn);
   }
 }
-function select(n) {
+function select(n, free = false) {
   if (challenge || called !== null) return;
   if (drawMode) pencil.reset();
   reset();
   lesson = '';
+  freePractice = free;
+  if (free && drawMode) drawFoot();
+  if (free && guides) toggleGuides();
   s.traceFoot = 'back';
-  s.idx = (n + tricks.length) % tricks.length;
+  s.idx = free ? 0 : (n + tricks.length) % tricks.length;
   refresh();
 }
+function title() {
+  const free = s.free && !study && !drawMode;
+  const name = landed?.name || (free ? 'Free skate' : active().name);
+  set('name', name);
+  set('trickCount', free ? '' : challenge ? '/ 05' : '/ 08');
+  $('choose').classList.toggle('long', name.length > 12);
+  set('counter', free ? 'Open' : pad(challenge ? Math.min(line + 1, 5) : s.idx + 1));
+  [...$('trickList').children].forEach((b, i) => b.classList.toggle('active', i === (free ? 0 : s.idx + 1)));
+}
 function refresh() {
-  set('name', active().name);
-  set('trickCount', challenge ? '/ 05' : '/ 08');
-  $('choose').classList.toggle('long', active().name.length > 12);
-  set('counter', pad(challenge ? Math.min(line + 1, 5) : s.idx + 1));
+  s.free = freePractice && !challenge && !inRun;
+  title();
   phase = -1;
   $('stance').firstChild.nodeValue = s.goofy ? 'Goofy' : 'Regular';
-  [...$('trickList').children].forEach((b, i) => b.classList.toggle('active', s.idx === i));
   stages();
   hud();
 }
@@ -459,13 +495,25 @@ function challengeScore() {
     shownRecord = record;
   }
 }
+function diagnoseMiss(flight = s.flight) {
+  const issue = thumbs.issue();
+  if (issue === 'late' || !issue) return missAdvice(flight);
+  const note = catchAdvice(issue, s.placement);
+  if (flight && issue !== 'cancelled') note.angles = rotationText(flight.spin, flight.roll);
+  return note;
+}
+const wrongCall = () => !!landed && !s.free && called !== landed.idx;
 function advice() {
   if (s.miss) return feedback?.tip || 'Lift and catch when the grip returns.';
-  if (called !== null && called !== s.idx) return correction(tricks[called], active());
+  if (wrongCall()) {
+    const hint = correction(tricks[called], landed, s.flight);
+    return challenge ? 'Called ' + tricks[called].name + '. ' + hint : hint;
+  }
   if (lesson === 'guided') return 'Caught. Try again at your own speed without the pause.';
   if (lesson === 'solo') return 'Ollie landed. Now change just the front stroke.';
   if (grade === 'Sketchy' || grade === 'Solid') return cleanerCatch(s.placement);
   if (line === 5) return 'Five landed in a row.';
+  if (landed && !challenge) return landed.detail;
   if (challenge && roundDone) return 'Next up, ' + sets.nextName().toLowerCase() + '.';
   return 'Feet over the bolts. Soften your knees as you land.';
 }
@@ -489,8 +537,11 @@ function hud() {
   if ($('seek').valueAsNumber !== milliseconds) $('seek').value = milliseconds;
   if (challenge) challengeScore();
   const live = called !== null;
+  const measurement = s.miss || !live ? feedback?.angles : '';
+  show('measured', !!measurement && !study && !drawMode);
+  if (measurement) set('measured', measurement);
   if (challenge || live || (touchDevice && !drawMode && !study)) {
-    const failed = s.miss || (challenge && live && called !== s.idx);
+    const failed = s.miss || (challenge && wrongCall());
     if (roundDone || (playing && result)) {
       set('phase', result);
       set('tip', advice());
@@ -499,17 +550,22 @@ function hud() {
         roundDone ? 'replay' : 'check',
       );
     } else if (playing) {
-      const ready = catchReady(tr, s.t, s.flick);
+      const ready = s.flight?.ready;
       const lift = live && thumbs.launchHeld();
       set('phase', !live ? 'Watch the grip' : lift ? 'Lift both thumbs' : ready ? 'Catch' : 'Watch the grip');
       set('tip', lift ? 'Release the board before you reach for the catch.' :
-        ready ? 'Touch both halves together. Aim for the bolts.' : 'Wait for the grip to face up.');
+        s.flight?.checked ? 'Keep contact. Plant the other thumb now.' :
+        ready ? 'Catch both halves or wait for another turn.' : 'Wait for the grip to face up.');
       playButton('Catch', 'target');
     } else {
       set('phase', touchDevice ? (thumbs.active() ? 'Load' : 'Two thumbs') : 'Catch challenge');
       set('tip', touchDevice
         ? moveHint(tr) + '. Catch one thumb on each half.'
         : 'Pop with Space. Tap Space when the grip faces up.');
+      if (s.free) {
+        set('phase', thumbs.active() ? 'Pop and release' : 'Two thumbs');
+        set('tip', 'Scoop either way. Flick off either edge. Lift and catch the grip.');
+      }
       if (feedback && !thumbs.active()) {
         set('phase', feedback.label);
         set('tip', feedback.tip);
@@ -531,9 +587,9 @@ function hud() {
 function reset() {
   clearNote();
   thumbs.cancel();
-  s.flick = 1;
+  s.flight = landed = null;
+  pendingPoints = 0;
   document.body.classList.remove('live');
-  if (called !== null) s.idx = called;
   called = null;
   watch(false);
   s.caughtAt = null;
@@ -610,7 +666,7 @@ function begin(manual = false) {
   // A fast two-thumb flick can arrive before the crouch is complete.
   // Start from the actual pose and move through the remaining compression.
   if (!manual) s.t = 0;
-  exitBlend = 0;
+  pendingPoints = 0;
   playing = true;
   wait = 0;
   if (look > 0.05) {
@@ -621,40 +677,35 @@ function begin(manual = false) {
   hud();
 }
 function catchNow(placement) {
-  if (result) return;
-  const t = s.t;
-  if (catchReady(active(), t, s.flick)) {
-    s.caughtAt = t;
-    const good = Math.abs(0.805 - t) <= 0.023;
-    const scored = placement && catchGrade(placement.error, t);
-    grade = scored ? scored.label : good ? 'Perfect' : 'Clean';
-    result = called !== null ? 'Caught · ' + grade : grade;
-    if (lesson === 'guided' && called === s.idx) result = grade = 'Guided';
-    if (called !== null && called !== s.idx) result = active().name + ' · ' + grade;
-    if (challenge) {
-      if (called !== null && called !== s.idx) result = 'Wrong trick · ' + grade;
-      else {
-        const base = scored ? mix(60, 250, scored.quality) : good ? 250 : 125;
-        const points = Math.round(base * (1 + line * 0.25) * (0.5 + rate));
-        score += points;
-        result += '  +' + points;
-      }
-    }
-    sound(!placement ? 'catch' : placement.last === 'front' ? 'catchFront' : 'catchBack');
-  } else {
-    const late = t > catchEnd;
-    feedback = catchAdvice(late ? thumbs.issue() : 'early', s.placement);
-    result = feedback.label;
-    s.miss = late ? 'late' : true;
-    if (!late) s.caughtAt = t;
+  const f = s.flight;
+  if (result || !placement || !f || !secureFlight(f)) return false;
+  s.caughtAt = s.t;
+  landed = recognize(f);
+  const scored = catchGrade(placement.error, 0.805 + 0.085 * f.timing);
+  grade = scored.label;
+  if (lesson === 'guided' && landed.idx === 4) grade = 'Guided';
+  result = grade === 'Guided' ? grade : landed.name + ' · ' + grade;
+  if (challenge) {
+    if (wrongCall()) result = 'Landed ' + landed.name + ' · ' + grade;
+    else pendingPoints = Math.round(mix(60, 250, scored.quality) * (1 + line * 0.25) * (0.5 + rate));
   }
+  sound(placement.last === 'front' ? 'catchFront' : 'catchBack');
+  title();
   hud();
+  return true;
+}
+function timeoutFlight() {
+  feedback = diagnoseMiss();
+  result = feedback.label;
+  s.miss = 'late';
+  missFlight(s.flight);
 }
 // Confirm only on wheel contact. Keep the board clear throughout the catch.
 let stampTimer;
 function stampLanding() {
   const stamp = $('impact');
-  el('impact', 'span').textContent = challenge ? pad(line + 1) + ' / 05' : active().name;
+  el('impact', 'span').textContent = landed.detail;
+  el('impact', 'small').textContent = landed.name;
   el('impact', 'b').textContent = grade || result.split('  ')[0];
   stamp.classList.toggle('rough', grade === 'Sketchy');
   show('impact');
@@ -675,11 +726,10 @@ function nextAttempt() {
     refresh();
     return;
   }
-  const completed = s.idx;
-  if (active().spin === 1) s.reverse = !s.reverse;
-  const failed = s.miss || (called !== null && called !== completed);
-  const note = failed || grade === 'Sketchy' || grade === 'Solid'
-    ? { label: result, tip: advice() } : null;
+  if (landed && Math.abs(landed.spin) % 2) s.reverse = !s.reverse;
+  const failed = s.miss || wrongCall();
+  const note = failed || s.free || grade === 'Sketchy' || grade === 'Solid'
+    ? { label: result, tip: advice(), angles: feedback?.angles } : null;
   let next;
   if (challenge) {
     next = sets.advance({ success: !failed, score, grade, result, goofy: s.goofy, rate, hint: advice() });
@@ -693,7 +743,7 @@ function nextAttempt() {
       lesson = 'flip';
       s.idx = 0;
     } else {
-      lesson = '';
+      leaveLesson();
       say('Kickflip landed  /  Lesson complete');
     }
   } else if (note) {
@@ -706,10 +756,6 @@ function play() {
   closePops();
   if (thumbs.active() || called !== null) return;
   if (challenge) {
-    if (touchDevice) return;
-    if (playing) return catchNow();
-    if (roundDone) nextAttempt();
-    begin();
     return;
   }
   if (playing) {
@@ -899,7 +945,7 @@ for (const [id, f] of Object.entries({
   menuHelp: help,
   lesson: () => {
     if (!lesson) return startLesson();
-    lesson = '';
+    leaveLesson();
     reset();
     refresh();
   },
@@ -918,7 +964,7 @@ for (const [id, f] of Object.entries({
   },
   stance,
   prev: () => select(s.idx - 1),
-  next: () => select(s.idx + 1),
+  next: () => select(s.free && !study && !drawMode ? 0 : s.idx + 1),
   choose: () => menu('trickList'),
   loop: toggleLoop,
   eye: toggleEye,
@@ -1341,38 +1387,34 @@ function roll(dt, simRate) {
     slow: playing ? simRate : 1,
   });
 }
-let exitBlend = 0;
-function rideRate(dt) {
-  if (called === null || !playing) return rate;
-  // Keep the pose continuous on an early miss or a first-frame catch.
-  const speed = liveTrickRate(
-    s.idx,
-    Math.min(s.t, s.caughtAt),
-    rate,
-    challenge ? 0.12 : 0.16,
-    result ? 0 : dt,
-    s.flick,
-  );
-  if (!result) return speed;
-  exitBlend = Math.min(1, exitBlend + dt / 0.1);
-  return mix(speed, rate, smooth(exitBlend));
-}
-function progress(dt, simRate) {
+function progress(dt) {
+  let simRate = rate;
   if (playing) {
     const t = s.t;
-    const assist = lesson === 'guided' && called === 4 && s.idx === 4 && !result;
-    s.t = clamp(t + dt * simRate, 0, assist ? gripStartAt(4, s.flick) : END);
+    const f = s.flight;
+    if (f) {
+      // Pause on a catchable ollie, including small thumb deviations.
+      const guided = lesson === 'guided' && f.ready && !Math.round(f.spin) && !Math.round(f.roll);
+      if (!guided || result) advanceFlight(f, dt, rate, challenge ? 0.12 : 0.16);
+      s.t = Math.min(END, f.t);
+      if (dt) simRate = (s.t - t) / dt;
+    } else s.t = clamp(t + dt * rate, 0, END);
     if (t < 0.411 && s.t >= 0.411) sound('snap');
-    if (t < 0.477 && s.t >= 0.477 && active().roll) sound('flick');
+    if (t < 0.477 && s.t >= 0.477 && (f ? f.input.roll : active().roll)) sound('flick');
     if (s.caughtAt == null) {
       const times = demoContacts(active());
       if (t < times.front && s.t >= times.front) sound('catchFront');
       if (t < times.back && s.t >= times.back) sound('catchBack');
     }
-    if (s.caughtAt === Infinity && s.t > catchEnd && !result) catchNow();
+    if (f && !result && s.t > catchEnd) timeoutFlight();
     if (t < 0.96 && s.t >= 0.96) {
       if (!(s.miss && thumbs.issue() === 'cancelled')) sound(s.miss ? 'bail' : 'land');
-      if (result && !s.miss && (!challenge || called == null || called === s.idx)) {
+      if (landed && (!challenge || !wrongCall())) {
+        if (challenge) {
+          score += pendingPoints;
+          result += '  +' + pendingPoints;
+          pendingPoints = 0;
+        }
         stampLanding();
         if (called !== null && grade !== 'Guided') vibrate();
       }
@@ -1382,7 +1424,7 @@ function progress(dt, simRate) {
       wait = 0;
       roundDone = challenge || called !== null;
       if (challenge) {
-        if (!s.miss && (called === null || called === s.idx)) line++;
+        if (landed && !wrongCall()) line++;
         record = Math.max(score, record);
         try {
           localStorage.setItem('sole-pier07-best', String(record));
@@ -1395,7 +1437,7 @@ function progress(dt, simRate) {
     if (called !== null) {
       s.settle = clamp((wait - 0.15) / 0.52);
       if (s.settle === 1) nextAttempt();
-      return;
+      return simRate;
     }
     if ((loop || v > 0 || keys.has('KeyW') || challenge) && s.settle < 1) {
       s.settle = clamp((wait - 0.2) / 0.57);
@@ -1407,6 +1449,7 @@ function progress(dt, simRate) {
       }
     }
   }
+  return simRate;
 }
 // The silent demo marks each shoe at the same pose used for its sound.
 // The scrubber, slow playback, and Trace all use the simulation clock.
@@ -1463,8 +1506,7 @@ function tick(now) {
       rolling(0, true, { x: s.x, z: s.z, night: s.style >= 2 });
     }
   } else {
-    const simRate = rideRate(dt);
-    progress(dt, simRate);
+    const simRate = progress(dt);
     roll(dt, simRate);
     const a = 1 - Math.exp(-dt * 9.6);
     s.look = mix(s.look, look, a);
