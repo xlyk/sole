@@ -21,7 +21,7 @@ function node(id) {
 globalThis.navigator ??= { maxTouchPoints: 2 };
 globalThis.matchMedia = () => ({ matches: true });
 globalThis.document = { getElementById: node, body: { classList } };
-const { boardControls, catchAdvice } = await import('./thumbs.js');
+const { boardControls, catchAdvice, moveHint } = await import('./thumbs.js');
 const pad = (id) => [node(id).cx, node(id).cy];
 const tip = (id) => [node(id).x2, node(id).y2];
 const between = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
@@ -31,9 +31,9 @@ const touch = (pointerId, [clientX, clientY], timeStamp) => ({
   currentTarget: { setPointerCapture() {} }, preventDefault() {},
 });
 
-function ride(idx = 0, { goofy, fisheye, reverse, creative, free, scale = 440 } = {}) {
+function ride(idx = 0, { goofy, nollie, fisheye, reverse, creative, free, scale = 440 } = {}) {
   let phase = 'setup';
-  const s = { idx, goofy, fisheye, reverse, free, line: creative ? { creative } : null, t: 0 };
+  const s = { idx, goofy, nollie, fisheye, reverse, free, line: creative ? { creative } : null, t: 0 };
   const view = {
     deck: new Object3D(),
     project: ([x, , z]) => [420 + x * scale, 195 + z * scale],
@@ -62,13 +62,29 @@ function ride(idx = 0, { goofy, fisheye, reverse, creative, free, scale = 440 } 
   draw();
   const tail = pad('tailPad'), front = pad('frontPad');
   const snap = tip('scoopArrow'), flick = tip('thumbArrow');
-  assert.equal(front[0] > tail[0], !!goofy);
+  assert.equal(front[0] > tail[0], !!goofy !== !!nollie);
   for (const id of ['thumbArrow', 'scoopArrow']) assert.equal(node(id).hidden, !!free && !creative);
+  const arrow = node('scoopArrow');
+  const mid = !arrow.hidden && arrow.dataset.midX != null && [arrow.dataset.midX, arrow.dataset.midY];
+  if (!arrow.hidden) {
+    assert.equal(!!mid, !!tricks[idx].spin);
+    assert.equal(arrow.d.includes('Q'), !!mid);
+    if (mid) {
+      const bend = between(tail, snap, 0.5);
+      const offset = mid.map((v, i) => v - bend[i]);
+      assert.ok(offset[0] * (front[0] - tail[0]) + offset[1] * (front[1] - tail[1]) < 0);
+      near(Math.hypot(...offset), 0.38 * Math.hypot(snap[0] - tail[0], snap[1] - tail[1]));
+    }
+  }
   function pop(factor = 1, samples = 1, frontFirst = false, ms) {
     controls.down(touch(1, tail));
     controls.down(touch(2, front));
+    if (mid) samples = Math.max(samples, 2);
     for (let i = 1; i <= samples; i++) {
-      const a = touch(1, between(tail, snap, i / samples), i * ms);
+      const t = i / samples;
+      const chord = between(tail, snap, t);
+      const pt = mid ? chord.map((v, j) => v + 4 * t * (1 - t) * (mid[j] - (tail[j] + snap[j]) / 2)) : chord;
+      const a = touch(1, pt, i * ms);
       const b = touch(2, between(front, flick, i / samples * factor), i * ms);
       controls.move(frontFirst ? b : a);
       controls.move(frontFirst ? a : b);
@@ -92,18 +108,19 @@ function ride(idx = 0, { goofy, fisheye, reverse, creative, free, scale = 440 } 
     assert.equal(a[0] > b[0], !!goofy);
     return [a, b];
   }
-  return { s, controls, pop, lift, pose, draw, opening, tail, front, snap, flick };
+  return { s, controls, pop, lift, pose, draw, opening, tail, front, snap, flick, mid };
 }
 
 // A custom build can disable an axis. Use playable gains for tests that
 // follow every guide to a completed trick, including doubles and 360s.
 const testFlick = Math.max(0.5, flickSensitivity), testSweep = Math.max(0.5, sweepSensitivity);
 setSensitivity(testFlick, testSweep);
-for (const [idx, tr] of tricks.entries()) {
+for (const [idx, tr] of tricks.entries()) for (const nollie of [false, true]) {
+  assert.ok(moveHint(tr, nollie).includes(nollie ? 'nose' : 'tail'));
   for (const goofy of [false, true]) for (const fisheye of [false, true]) {
     for (const creative of [false, true]) for (const samples of [1, 12]) {
       for (const ms of [undefined, 3, 30]) {
-        const r = ride(idx, { goofy, fisheye, creative, reverse: samples > 1, scale: samples > 1 ? 330 : 610 });
+        const r = ride(idx, { goofy, nollie, fisheye, creative, reverse: samples > 1, scale: samples > 1 ? 330 : 610 });
         // Change the call after rendering. Only physical movements count.
         const call = (idx + 3) % tricks.length;
         r.s.idx = call;
@@ -127,6 +144,25 @@ for (const [idx, tr] of tricks.entries()) {
         assert.equal(r.controls.issue(), null);
       }
     }
+  }
+}
+
+// The same endpoint only scoops when the thumb travels around the pocket.
+// One intermediate sample may arrive bundled with the final position.
+for (const nollie of [false, true]) for (const wide of [false, true]) {
+  const idx = tricks.findIndex(t => t.spin === (wide ? 2 : 1) && t.roll);
+  for (const curved of [false, true]) {
+    const { s, controls, tail, front, snap, flick, mid } = ride(idx, { nollie });
+    controls.down(touch(1, tail));
+    controls.down(touch(2, front));
+    const end = touch(1, snap, 48);
+    if (curved) end.getCoalescedEvents = () => [touch(1, mid, 24), end];
+    controls.move(end);
+    controls.move(touch(2, flick));
+    controls.up(touch(1, snap, 52));
+    controls.up(touch(2, flick));
+    assert.equal(!!s.flight, curved);
+    if (curved) near(s.flight.input.spin, tricks[idx].spin, 0.04);
   }
 }
 
@@ -193,13 +229,16 @@ for (const [idx, tr] of tricks.entries()) {
 // the expected turns fixed when only one thumb is being tuned.
 const sweepScale = 0.67 / testSweep, flickScale = 0.72 / testFlick;
 // The same unprompted signed strokes work in both stances with hidden paths.
-for (const goofy of [false, true]) for (const spin of [-1, 1]) for (const roll of [-1, 1]) {
-  const { s, controls, tail, front, opening } = ride(4, { free: true, fisheye: true, goofy });
+for (const goofy of [false, true]) for (const nollie of [false, true])
+for (const spin of [-1, 1]) for (const roll of [-1, 1]) {
+  const { s, controls, tail, front, opening } = ride(4, { free: true, fisheye: true, goofy, nollie });
   const unit = 0.786 * 440 * 0.21;
+  const direction = goofy !== nollie ? 1 : -1;
   const a = [tail[0], tail[1] + 0.55 * spin * unit * sweepScale];
-  const b = [front[0] + 0.6 * (goofy ? 1 : -1) * unit * flickScale, front[1] + 0.8 * roll * unit * flickScale];
+  const b = [front[0] + 0.6 * direction * unit * flickScale, front[1] + 0.8 * roll * unit * flickScale];
   controls.down(touch(2, front));
   controls.down(touch(1, tail));
+  controls.move(touch(1, [tail[0] - direction * 0.22 * unit * sweepScale, (a[1] + tail[1]) / 2]));
   controls.move(touch(1, a));
   controls.move(touch(2, b));
   controls.up(touch(1, a));
@@ -215,7 +254,7 @@ for (const goofy of [false, true]) for (const spin of [-1, 1]) for (const roll o
 }
 
 // Continuous strength and direction, including incomplete and extra turns.
-function strength(distance, ms, arc = 0) {
+function strength(distance, ms, arc = -0.38 * Math.abs(distance)) {
   const tail = stroke(true), front = stroke(false);
   for (let i = 1; i <= 10; i++) {
     const y = distance * i / 10;
@@ -247,7 +286,13 @@ for (const ms of [3, 9, 24]) for (const direction of [-1, 1]) {
     assert.equal(f.passes.length,1, 'a single must stay catchable');
   }
 }
-assert.ok(strength(0.68, 10, 0.12).spin > strength(0.68, 10).spin);
+for (const d of [-2, -1, 1, 2]) {
+  assert.equal(strength(d, 10, 0).spin, 0, 'straight sideways wipe');
+  assert.equal(strength(d, 10, -0.03).spin, 0, 'slight jitter');
+  assert.equal(strength(d, 10, 0.25).spin, 0, 'inward before outward');
+  const partial = Math.abs(strength(d, 10, -0.1 * Math.abs(d)).spin);
+  assert.ok(partial > 0 && partial < Math.abs(strength(d, 10).spin));
+}
 assert.ok(strength(0.68, 4).roll > strength(0.68, 24).roll);
 {
   const tail = stroke(true), front = stroke(false);
@@ -394,4 +439,4 @@ for (const [idx, factor, time, issue] of [
   assert.equal(s.flight.caughtRoll, 2);
   assert.equal(s.placement.label, catchGrade(s.placement.error, 0.805 + s.flight.timing * 0.085).label);
 }
-console.log('Continuous strokes, signed calibration, two-thumb launch, fresh catches and recovery passed');
+console.log('Curved scoops, tail and Nollie launches, signed calibration, fresh catches and recovery passed');

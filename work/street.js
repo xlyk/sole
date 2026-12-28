@@ -3,6 +3,7 @@ import yard from './event1.webp';
 import night from './event2.webp';
 import { Line, runs, names, pathAt, frameAt } from './line.js';
 import { tricks, clamp, mix } from './motion.js';
+import { trickName } from './recognition.js';
 import { touchDevice, moveHint } from './thumbs.js';
 import { sound, rolling } from './audio.js';
 import { icon } from './icons.js';
@@ -49,7 +50,7 @@ const feedback = (r) =>
   (r.catchGrade ? catchText(r.catchGrade) + ', ' : 'Catch ') +
   (r.catch ? Math.abs(r.catch) + ' ms ' + timing(r.catch) : 'centered');
 export function streetController({
-  s, keys, visualSetting, closePops, trickRate, onLand, catchHint, catchInterrupted,
+  s, keys, visualSetting, closePops, trickRate, onLand, catchHint, catchInterrupted, nosePop,
 }) {
   const records = new Map();
   function cue(name) {
@@ -387,7 +388,7 @@ export function streetController({
       f.miss = at >= r.at && r.miss;
       drawTouches(at);
     }
-    const move = tape.miss && !r.move ? (f.flight ? 'No catch' : tricks[f.idx].name) : moveName(r);
+    const move = tape.miss && !r.move ? (f.flight ? 'No catch' : trickName(tricks[f.idx].name, f.nollie)) : moveName(r);
     set('filmMove', f.gate >= 5 ? 'Finish' : move);
     const detail = r.move ? r.move.detail + '  ·  ' : '';
     const reason = f.flight && r.angles ? r.reason + '  ·  ' + r.angles : r.reason;
@@ -498,8 +499,8 @@ export function streetController({
     const { phase, obstacle, tilt } = line;
     if (phase === 'pop') {
       if (meter.active) return 'Pop now';
-      if (creative) return 'Any trick  ·  ' + tricks[obstacle.call].name + ' +150';
-      return touchDevice ? moveHint(tr) : 'Pop at the marker';
+      if (creative) return 'Any trick  ·  ' + trickName(tricks[obstacle.call].name, line.nollie) + ' +150';
+      return touchDevice ? moveHint(tr, line.nollie) : 'Pop at the marker';
     }
     if (phase === 'catch') {
       if (!touchDevice) return 'Catch as the grip faces up';
@@ -556,9 +557,9 @@ export function streetController({
       set('lineTrick', 'Ride out');
       return;
     }
-    const cue = tricks[o.call].name,
+    const cue = trickName(tricks[o.call].name, line.nollie),
       tr = tricks[line.idx];
-    const title = line.move?.name ?? (creative ? 'Own line' : tr.name);
+    const title = line.move?.name ?? (creative ? 'Own line' : trickName(tr.name, line.nollie));
     set('objective', pad(line.gate + 1) + ' / 05    ·    ' + (bal ? title : targetName(o)));
     set('lineTrick', bal ? targetName(o) : title);
     $('lineTrick').classList.toggle('longMove', !bal && title.length > 18);
@@ -608,6 +609,7 @@ export function streetController({
   }
   function update(dt, control) {
     if (mode === 'ready') idle += dt;
+    if (line.phase === 'pop' && mode !== 'replay') line.nollie = nosePop();
     // A browser cancellation can interrupt a one-foot catch while the
     // orientation screen or another system surface covers the deck.
     if ((mode === 'ride' || mode === 'pause') && line.phase === 'catch' && catchInterrupted?.()) {
@@ -625,7 +627,10 @@ export function streetController({
         touchDevice ? control : press('KeyD', 'ArrowRight') - press('KeyA', 'ArrowLeft'),
         s.plants,
       );
-      if (gate !== line.gate) clearTouches();
+      if (gate !== line.gate) {
+        clearTouches();
+        if (line.phase === 'pop') line.nollie = nosePop();
+      }
       if (line.state === 'miss') finish('miss');
       else if (line.state === 'result') {
         line.tape.score = line.score;
@@ -677,6 +682,7 @@ export function streetController({
       z,
       dist: d,
       idx: f.idx,
+      nollie: f.nollie,
       flick: f.flick,
       flight: f.flight ?? null,
       t: miss ? Math.min(1.14, f.t + missTime * 0.72) : f.t,

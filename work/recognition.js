@@ -31,7 +31,15 @@ export function rotationText(spin, roll) {
   const flips = count ? count + ' ' + flip(roll) + (count > 1 ? 's' : '') : '';
   return [turn, flips].filter(Boolean).join(' · ') || 'Level deck';
 }
-export function recognize(f) {
+// Spin and flip are measured relative to the end being popped. Keep the
+// guide index for matching rotations while distinguishing nose-pop lines.
+export function trickName(name, nollie) {
+  if (!nollie) return name;
+  if (name === 'Ollie') return 'Nollie';
+  if (name === 'Pop shove-it') return 'Nollie shove-it';
+  return 'Nollie ' + name.replace(/^[A-Z](?![A-Z])/, c => c.toLowerCase());
+}
+export function recognize(f, nollie = false) {
   if (!f?.caught) return null;
   const { caughtSpin: spin, caughtRoll: roll } = f;
   if (!Number.isSafeInteger(spin) || !Number.isSafeInteger(roll)) return null;
@@ -41,12 +49,18 @@ export function recognize(f) {
   // Preserve existing points and taper the incremental value of extra turns.
   const value = values[idx] ?? Math.round(250 + 155 * Math.sqrt(Math.abs(spin)) +
     185 * Math.sqrt(Math.abs(roll)) + (roll < 0 ? 25 : 0));
-  return { spin, roll, key, name, detail: rotationText(spin, roll), idx, value };
+  const move = { spin, roll, key, name, detail: rotationText(spin, roll), idx, value };
+  if (nollie) {
+    move.nollie = true;
+    move.key = 'n:' + key;
+    move.name = trickName(name, true);
+  }
+  return move;
 }
 
 // Only describe a rotation fault when there was no aligned pass to take.
 // The measured angles here are the last flying pose, before the bail animation.
-export function missAdvice(f) {
+export function missAdvice(f, nollie = false) {
   if (!f) return { label: 'Too late', tip: 'Touch both halves as the grip comes around.' };
   const { spin, roll } = f;
   const angles = rotationText(spin, roll);
@@ -57,7 +71,8 @@ export function missAdvice(f) {
     return { label: 'Too late', tip: angles + ' · Catch as the grip returns.' };
   const scoop = Math.abs(yaw) / 15 >= Math.abs(flipError) / 28;
   const short = (scoop ? yaw : flipError) < 0;
-  const tip = scoop ? short ? 'Sweep the tail farther.' : 'Shorten the tail scoop.' :
-    short ? 'Flick farther off the edge.' : 'Shorten the front flick.';
+  const end = nollie ? 'nose' : 'tail';
+  const tip = scoop ? short ? 'Curve the ' + end + ' scoop farther.' : 'Shorten the ' + end + ' scoop.' :
+    short ? 'Flick farther off the edge.' : 'Shorten the ' + (nollie ? 'rear' : 'front') + ' flick.';
   return { label: short ? 'Under-rotated' : 'Over-rotated', tip: angles + ' · ' + tip };
 }

@@ -138,6 +138,7 @@ export function createView(canvas) {
     const a = pose(tricks[idx], pushing ? 0 : t, deck, front, back, {
       flight: live,
       goofy,
+      nollie: s.nollie,
       caughtAt: s.caughtAt,
       flick: s.flick,
       plants: s.replayPlants ?? s.plants,
@@ -186,15 +187,19 @@ export function createView(canvas) {
     camera.position.set(eyeX, rise, eyeZ);
     const move = live?.input ?? tricks[idx];
     const heelMove = move.roll < 0 ? smooth(t, 0.325, 0.534) * (1 - smooth(t, 0.612, 0.856)) : 0;
+    // A nose-pop kickflip flicks toward the near corner. Follow the
+    // trailing shoe through extension, easing back before the catch.
+    const noseKick = s.nollie && !move.spin && move.roll > 0
+      ? smooth(move.roll, 0, 0.6) * smooth(t, 0.345, 0.53) * (1 - smooth(t, 0.612, 0.855)) : 0;
     // Keep the full width of the rotating board clear of the controls.
     const spinMove = move.spin ? smooth(t, live ? 0.305 : 0.12, 0.463) * (1 - smooth(t, 0.718, 1.012)) : 0;
-    target.set(-0.016 * frontSign, 0.09 + 0.32 * arc, 0.058 + stepOut * 0.177 - 0.084 * heelMove);
+    target.set(-0.016 * frontSign, 0.09 + 0.32 * arc, 0.058 + stepOut * 0.177 - 0.084 * heelMove + 0.05 * noseKick);
     const roll = 0.011 * Math.sin(idle * 1.34) + 0.032 * steer + 0.017 * arc +
       (line ? 0.086 * line.tilt + 0.009 * line.impact * Math.sin(line.clock * 59) : 0);
     if (fisheye) {
       // Leave toe and heel room during the widest part of a live flick.
       const room = live ? smooth(t, 0.392, 0.51) * (1 - smooth(t, 0.701, 0.906)) : 0;
-      const pad = room * (0.059 * spinMove + 0.125 * smooth(camera.aspect, 2.06, 2.45));
+      const pad = 0.19 * noseKick + Math.max(room, noseKick) * (0.059 * spinMove + 0.125 * smooth(camera.aspect, 2.06, 2.45));
       lens.focus(camera, target, frontSign, yaw, zoom / (1 + pad), line ? 0 : gaze, roll, spinMove, heelMove);
     } else {
       const angle =
@@ -212,7 +217,7 @@ export function createView(canvas) {
       orientation.lookAt(camera.position, target.addVectors(camera.position, down), up);
       camera.quaternion.setFromRotationMatrix(orientation);
       camera.rotateZ(roll);
-      const width = Math.max(camera.aspect * (0.934 + 0.239 * heelMove + 0.326 * spinMove), 1.205);
+      const width = Math.max(camera.aspect * (0.934 + 0.239 * heelMove + 0.326 * spinMove + 0.19 * noseKick), 1.205);
       const focus =
         (2 *
           Math.atan((width * 0.5 + 0.09 * arc) / (Math.max(0.76, rise - 0.09 - 0.34 * arc) * camera.aspect)) *
@@ -227,10 +232,11 @@ export function createView(canvas) {
       // needed to project a local shoe point for each sample.
       camera.updateWorldMatrix(true, false);
       const tr = move;
-      const rear = !!tr.spin && (!tr.roll || s.traceFoot !== 'front');
+      const rear = tr.spin && tr.roll ? s.traceFoot === 'back' : !!tr.spin !== !!s.nollie;
       function point(backFoot) {
         const foot = backFoot ? back : front;
-        const p = new V(0, 0.061, backFoot ? -0.08 : tr.roll < 0 ? 0.094 : -0.105)
+        const popFoot = backFoot !== !!s.nollie;
+        const p = new V(0, 0.061, popFoot ? -0.08 : tr.roll < 0 ? 0.094 : -0.105)
           .applyQuaternion(foot.quaternion)
           .add(foot.position);
         const [x, y] = project(p.toArray());

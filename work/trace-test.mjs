@@ -2,6 +2,7 @@ import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 process.chdir(new URL('.', import.meta.url).pathname);
 const b = await chromium.launch({ channel: 'chrome', headless: true });
+const nollie = process.argv.includes('--nollie');
 try {
   const p = await b.newPage({ viewport: { width: 1360, height: 850 }, offline: true, isMobile: true, hasTouch: true });
   const cdp = await p.context().newCDPSession(p);
@@ -18,11 +19,15 @@ try {
   await p.click('#modeMenu #practice');
   await p.waitForSelector('#modeMenu', { state: 'hidden' });
   await p.click('#settings');
+  if (nollie) {
+    await p.setViewportSize({ width: 812, height: 375 });
+    await p.click('#nollie');
+  }
   await p.click('#settingsPanel #drawFoot');
   await p.click('#settingsDone');
   await p.waitForSelector('#settingsPanel', { state: 'hidden' });
   await p.waitForSelector('#paths polyline');
-  const pic = (n) => p.screenshot({ path: 'trace-' + n + '.jpg', quality: 94 });
+  const pic = (n) => p.screenshot({ path: (nollie ? 'trace-nollie-' : 'trace-') + n + '.jpg', quality: 94 });
   for (let n = 0; n < 2; n++) {
     if (n) await key('x');
     for (let j = 1; j <= 8; j++) {
@@ -45,6 +50,8 @@ try {
           );
           if (!pts) return;
           if (init) {
+            assert.equal(await p.evaluate(([x,y]) => document.elementFromPoint(x,y)?.id, pts[0]), 'ride',
+              'Trace start is covered for guide ' + j + ' ' + foot);
             await p.mouse.move(...pts[0]);
             await p.mouse.down();
           }

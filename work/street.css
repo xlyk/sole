@@ -947,6 +947,10 @@
   border-radius: 18px;
   padding: 15px 18px;
 }
+#trackInstructions.right {
+  left: auto;
+  right: max(var(--pad), env(safe-area-inset-right));
+}
 #traceVerb {
   color: var(--lime);
 }

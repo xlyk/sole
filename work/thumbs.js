@@ -26,16 +26,18 @@ export function catchAdvice(issue, placement) {
   return { label, tip };
 }
 
-export function moveHint(tr) {
-  const tail = !tr.spin ? 'Snap tail back' : tr.spin === 1 ? 'Scoop tail' : 'Sweep tail wide';
-  const front = !tr.roll
-    ? 'Slide to nose'
+export function moveHint(tr, nollie = false) {
+  const end = nollie ? 'nose' : 'tail';
+  const pop = !tr.spin ? (nollie ? 'Snap nose forward' : 'Snap tail back')
+    : (Math.abs(tr.spin) > 1 ? 'Wide ' : 'Short ') + end + ' scoop';
+  const brush = !tr.roll
+    ? (nollie ? 'Slide to tail' : 'Slide to nose')
     : tr.roll < 0
       ? 'Flick toe-side'
       : tr.roll === 2
         ? 'Long heel-side flick'
         : 'Flick heel-side';
-  return tail + ' · ' + front;
+  return pop + ' · ' + brush;
 }
 
 const $ = (id) => document.getElementById(id);
@@ -69,9 +71,16 @@ function layout(view, s) {
   const heel = s.goofy ? [-axis[1], axis[0]] : [axis[1], -axis[0]];
   const length = dist(nose, end);
   const half = dist(project(0, 0.105), mid);
-  const start = project(-0.129),
-    tail = project(0.315);
+  // During setup the tail control always means the popping thumb. Move
+  // it to the nose for a Nollie. Only the longitudinal stroke reverses,
+  // so the same edge of the deck still means a kickflip.
+  const start = project(s.nollie ? 0.129 : -0.129),
+    tail = project(s.nollie ? -0.315 : 0.315);
+  const slideAxis = s.nollie ? [-axis[0], -axis[1]] : axis;
   const size = clamp(length * 0.21, 48, 85);
+  // A nose pop puts the brush near the bottom of the phone. Reserve
+  // room for a double flick at default sensitivity even in Free skate.
+  const brushSize = s.nollie ? Math.min(size, room(start, unit(add(slideAxis, heel, flickAngle))) / 2.68) : size;
   // On the returning board a half-turn swaps the trucks, never the feet.
   const spin = s.flight?.caught ? s.flight.caughtSpin : Math.round(s.flight?.spin || 0);
   const endSign = Math.abs(spin) % 2 ? -1 : 1;
@@ -80,15 +89,16 @@ function layout(view, s) {
   const bolts = { front: grip(-0.18, 0), back: grip(0.18, 0) };
   const radius = Math.min(dist(bolts.front, bolts.back) * 0.43, clamp(size * 0.74, 34, 55));
   return {
-    end,
+    end: s.nollie ? nose : end,
     mid,
-    axis,
+    axis: slideAxis,
     heel,
     half,
     length,
     start,
     tail,
     size,
+    brushSize,
     bolts,
     radius,
     grip,
@@ -135,26 +145,56 @@ function onBoard(p, g) {
   const x = clamp(u, radius, g.length - radius);
   return dist(p, add(g.end, g.axis, x)) < Math.max(16, radius) + 21;
 }
-function mark(id, at, held, label) {
+function mark(id, at, held, label, side = 0) {
   attr($(id + 'Pad'), { cx: at[0], cy: at[1] });
   const node = $(id + 'Mark');
   attr(node, { transform: 'translate(' + at.join(' ') + ')' });
   node.parentNode.classList.toggle('pressed', held);
   const name = node.querySelector('text');
   if (name.textContent !== label) name.textContent = label;
+  // On a nose pop, keep the callout inside the board and clear of the
+  // top instructions and the path of the popping thumb.
+  if (node.dataset.side !== String(side)) {
+    node.dataset.side = String(side);
+    const offset = side ? 'translate(' + side * 60 + ' 42)' : '';
+    name.setAttribute('transform', offset);
+    node.querySelector('rect').setAttribute('transform', offset);
+    node.querySelector('path').setAttribute('d', side ? 'M' + side * 17 + ' 0H' + side * 31 : 'M0 -17V-31');
+  }
 }
-function arrow(node, start, dir, len) {
+function room(start, dir) {
+  if (!globalThis.innerWidth) return Infinity;
+  const limit = (x, d, edge) => !d ? Infinity : ((d > 0 ? edge - 10 : 10) - x) / d;
+  return Math.max(1, Math.min(limit(start[0], dir[0], innerWidth), limit(start[1], dir[1], innerHeight)));
+}
+function arrow(node, start, dir, len, axis) {
   const line = $(node);
   line.toggleAttribute('hidden', !len);
   if (!len) return;
   // At low gains the full swipe can exceed the screen. Clip only the
   // displayed direction, leaving the gesture response continuous.
-  const limit = (x, d, edge) => !d ? Infinity : ((d > 0 ? edge - 10 : 10) - x) / d;
-  if (globalThis.innerWidth) len = Math.min(len,
-    limit(start[0], dir[0], innerWidth), limit(start[1], dir[1], innerHeight));
-  const a = add(start, dir, 21),
-    b = add(start, dir, len);
+  len = Math.min(len, room(start, dir));
+  const a = add(start, dir, Math.min(21, len * 0.8)), b = add(start, dir, len);
   attr(line, { x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+  if (node !== 'scoopArrow') return;
+  if (!axis) {
+    delete line.dataset.midX;
+    delete line.dataset.midY;
+    line.setAttribute('d', 'M' + a + 'L' + b);
+    return;
+  }
+  // Quadratic from the pad center with its control point outside the
+  // pop pocket. Split off the part inside the pad to keep its ring clear.
+  const half = add(start, dir, 0.5 * len);
+  const bend = 0.38 * len;
+  const control = add(half, axis, -2 * bend);
+  const mid = add(half, axis, -bend);
+  line.dataset.midX = mid[0];
+  line.dataset.midY = mid[1];
+  const u = Math.min(0.45, 14 / len);
+  const from = add(add(start, dir, u * len), axis, -4 * bend * u * (1 - u));
+  const tangent = add(add(control, dir, 0.5 * u * len), axis, 2 * bend * u);
+  line.setAttribute('d', 'M' + from + 'Q' + tangent + ' ' + b);
 }
 
 const feet = ['front', 'back'];
@@ -382,11 +422,12 @@ export function boardControls(s, hooks) {
   }
   function record(finger, event) {
     const { start, g, stroke } = finger;
+    const size = stroke.rear ? g.size : g.brushSize;
     function sample(e) {
       const p = point(e);
       sampleStroke(stroke,
-        along(p, start, g.axis) / g.size,
-        along(p, start, g.heel) / g.size,
+        along(p, start, g.axis) / size,
+        along(p, start, g.heel) / size,
         e.timeStamp);
     }
     for (const e of event.getCoalescedEvents?.() || []) sample(e);
@@ -465,15 +506,17 @@ export function boardControls(s, hooks) {
     else if (!tryLaunch(true)) {
       if (tail?.id === e.pointerId && front && tail.snapped) released = 0.16;
       else {
-        hooks.hint(
-          !tail?.snapped
-            ? 'Start with both thumbs. Snap or scoop the tail.'
-            : 'Slide the front thumb as you pop.',
-        );
+        const end = s.nollie ? 'nose' : 'tail';
+        hooks.hint(tail?.snapped ? slideHint() : tail?.stroke.travel >= 0.45
+          ? 'Pull past the ' + end + ', then curve around.'
+          : 'Use both thumbs. Snap or curve the ' + end + '.');
         releaseLoad();
       }
     }
     return true;
+  }
+  function slideHint() {
+    return s.nollie ? 'Slide the back thumb as you pop.' : 'Slide the front thumb as you pop.';
   }
   function update(dt) {
     confirmation = Math.max(0, confirmation - dt);
@@ -508,11 +551,10 @@ export function boardControls(s, hooks) {
         front.age = 0;
       }
       if (tail.snapped && (tail.age += dt) > 0.55) {
-        hooks.hint('Slide the front thumb as you pop.');
+        hooks.hint(slideHint());
         return releaseLoad();
       }
-      // The tail stroke rocks the deck on its rear wheels, stopping
-      // before the tail strikes the ground until the front foot slides.
+      // Rock the deck on the wheels at the pop end until the other foot slides.
       const target = 1 + tail.pull * 0.6;
       if (crouch.value !== target || crouch.velocity) {
         hooks.load(follow(crouch, target, dt, tail.snapped ? 55 : 40, 6.65));
@@ -611,29 +653,33 @@ export function boardControls(s, hooks) {
       }
     }
     if (!pads) return;
+    const side = s.nollie ? (s.goofy ? -1 : 1) : 0;
     const free = s.free && !hooks.street();
     if (free) {
       $('thumbArrow').toggleAttribute('hidden', true);
       $('scoopArrow').toggleAttribute('hidden', true);
-      mark('tail', g.tail, !!tail, tail?.snapped ? 'POP' : 'TAIL');
-      mark('front', g.start, !!front, 'FRONT');
+      mark('tail', g.tail, !!tail, tail?.snapped ? 'POP' : s.nollie ? 'NOSE' : 'TAIL', side);
+      mark('front', g.start, !!front, s.nollie ? 'BACK' : 'FRONT');
       $('frontMark').classList.toggle('below', false);
       return;
     }
     const tr = tricks[s.idx];
     const slide = tr.roll === 2 ? doubleReach : tr.roll ? flickReach : 1;
-    const snap = tr.spin === 2 ? sweepReach : tr.spin ? scoopReach : 0.83;
+    const wide = Math.abs(tr.spin) > 1;
+    const snap = wide ? sweepReach : tr.spin ? scoopReach : 0.83;
     const dir = unit(add(g.axis, g.heel, tr.roll ? Math.sign(tr.roll) * flickAngle : 0));
     mark(
       'tail',
       g.tail,
       !!tail,
-      tail?.snapped ? 'POP' : !snap ? 'OFF' : tr.spin ? (tr.spin === 2 ? 'SWEEP' : 'SCOOP') : 'SNAP',
+      tail?.snapped ? 'POP' : !snap ? 'OFF' : tr.spin ? 'SCOOP' : 'SNAP',
+      side,
     );
     mark('front', g.start, !!front, !slide ? 'OFF' : tr.roll ? 'FLICK' : 'SLIDE');
     $('frontMark').classList.toggle('below', dir[1] < -0.62);
-    arrow('thumbArrow', g.start, dir, g.size * slide);
-    arrow('scoopArrow', g.tail, tr.spin ? g.heel : snapDir(g), g.size * snap);
+    arrow('thumbArrow', g.start, dir, g.brushSize * slide);
+    const scoop = tr.spin < 0 ? [-g.heel[0], -g.heel[1]] : g.heel;
+    arrow('scoopArrow', g.tail, tr.spin ? scoop : snapDir(g), g.size * snap, tr.spin ? g.axis : null);
   }
   return { down, move, up, update, draw, active, cancel, clearCatch, balance, issue, launchHeld };
 }

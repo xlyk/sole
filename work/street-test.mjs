@@ -8,11 +8,15 @@ const errors = [];
 try {
   // Use actual two-thumb input for all routes. "touch" isolates launch and
   // catch checks. "balance" tests grip failures and two lines with replays.
+  // Add --nollie to test the same routes, catches and replays from the nose.
   const look = process.argv.includes('look');
   const touch = process.argv.includes('touch');
   const balance = process.argv.includes('balance');
   const creative = process.argv.includes('creative');
   const fisheye = process.argv.includes('--fisheye');
+  const nollie = process.argv.includes('--nollie');
+  const callName = name => !nollie ? name : name === 'Ollie' ? 'Nollie' :
+    name === 'Pop shove-it' ? 'Nollie shove-it' : 'Nollie ' + name.toLowerCase();
   const fullSpeed = process.argv.includes('--full-speed');
   const wide = process.argv.includes('--wide');
   const fullRun = !look && !touch && !balance && !creative;
@@ -42,6 +46,13 @@ try {
     await tap('#modeMenu #street');
     await p.waitForSelector('#modeMenu', { state: 'hidden' });
     await p.waitForSelector('#launch');
+    if (nollie) {
+      await tap('#settings');
+      const nose = p.locator('#nollie');
+      if (await nose.getAttribute('aria-pressed') !== 'true') await nose.tap();
+      assert.equal(await nose.getAttribute('aria-pressed'), 'true');
+      await tap('#settingsDone');
+    }
   };
   const ready = async () => {
     await p.goto(file);
@@ -53,7 +64,7 @@ try {
     }
     assert.equal(await p.locator('#fisheye').getAttribute('aria-pressed'), String(fisheye));
   };
-  const shot = async (n) => p.screenshot({ path: 'street-' + n + '.jpg', type: 'jpeg', quality: 94 });
+  const shot = async (n) => p.screenshot({ path: (nollie ? 'street-nollie-' : 'street-') + n + '.jpg', type: 'jpeg', quality: 94 });
   await ready();
   const state = () => p.evaluate(() => document.body.dataset.scene);
   if (!look) {
@@ -73,7 +84,7 @@ try {
         return !document.querySelector('#thumbPads').hasAttribute('hidden');
       });
       // Read both arrows from the same pose as the fingers' start points.
-      const [tail, front, snap, slide] = await p.evaluate(() => {
+      const [tail, front, snap, slide, mid, stance] = await p.evaluate(() => {
         const point = (name, id, arrow = false) => {
           const node = document.getElementById(name);
           if (node.hasAttribute('hidden')) throw Error('Hidden control ' + name);
@@ -82,34 +93,48 @@ try {
           if (document.elementFromPoint(x, y)?.id !== 'ride') throw Error('Blocked control ' + name);
           return { id, x, y };
         };
+        const scoop = document.getElementById('scoopArrow');
         return [
           point('tailPad', 1),
           point('frontPad', 2),
           point('scoopArrow', 1, true),
           point('thumbArrow', 2, true),
+          scoop.hasAttribute('data-mid-x') ? { id: 1, x: +scoop.dataset.midX, y: +scoop.dataset.midY } : null,
+          document.querySelector('#runStance span').textContent,
         ];
       });
-      assert.equal(await p.locator('#lineTrick').textContent(), creative ? 'Own line' : name);
+      assert.equal(tail.x > front.x, (stance === 'Regular') !== nollie, 'Unexpected pop foot');
+      assert.equal(!!mid, /shove-it|Tre flip|Varial kickflip/.test(name), 'Wrong scoop guide for ' + name);
+      assert.equal(await p.locator('#lineTrick').textContent(), creative ? 'Own line' : callName(name));
       assert.equal(await p.locator('#hit').isVisible(), false);
       const solo = attempt === 'tail only';
       const still = attempt === 'hold and slide';
       await send('touchStart', tail, ...(solo ? [] : [front]));
       await p.waitForFunction(() => document.getElementById('runHint').textContent === 'Pop now');
       if (attempt === 'Hardflip') {
-        // Keep the gap's kickflip arrow, but give the tail a frontside scoop.
-        const scale = (scoopReach / flickReach) * Math.hypot(slide.x - front.x, slide.y - front.y) /
-          Math.hypot(front.x - tail.x, front.y - tail.y);
-        snap.x = tail.x - (front.y - tail.y) * scale;
-        snap.y = tail.y + (front.x - tail.x) * scale;
+        // Keep the gap's kickflip arrow, but curve the pop toward the toe edge.
+        // Derive the pop reach from the board. In a Nollie the flick
+        // guide can be shorter to leave room near the screen edge.
+        const span = Math.hypot(front.x - tail.x, front.y - tail.y);
+        const scale = scoopReach * Math.min(85, Math.max(48, span * 0.786 / 0.444 * 0.21)) / span;
+        const side = nollie ? -1 : 1;
+        const dx = (front.x - tail.x) * scale, dy = (front.y - tail.y) * scale;
+        snap.x = tail.x - side * dy;
+        snap.y = tail.y + side * dx;
+        await send('touchMove', {
+          id: 1, x: (tail.x + snap.x) / 2 - 0.38 * dx, y: (tail.y + snap.y) / 2 - 0.38 * dy,
+        }, front);
       } else if (attempt === 'wrong trick') {
         // Flick out through the heel edge on an obstacle calling for an Ollie.
         const dx = slide.x - front.x,
           dy = slide.y - front.y;
         // The ollie arrow is one slide unit. Use a full kickflip at the
         // configured sensitivity so the wrong trick can still be caught.
-        slide.x = front.x + (dx + dy) * flickReach / Math.SQRT2;
-        slide.y = front.y + (dy - dx) * flickReach / Math.SQRT2;
+        const side = nollie ? -1 : 1;
+        slide.x = front.x + (dx + side * dy) * flickReach / Math.SQRT2;
+        slide.y = front.y + (dy - side * dx) * flickReach / Math.SQRT2;
       }
+      if (mid) await send('touchMove', mid, front);
       if (!still) await send('touchMove', snap, ...(solo ? [] : [front]));
       if (!solo) await send('touchMove', still ? tail : snap, slide);
       await send('touchEnd');
@@ -190,7 +215,7 @@ try {
         await send('touchStart', ...bolts);
         await send('touchEnd');
         await waitMiss('Wrong trick');
-        assert.match(await p.locator('#endCopy').textContent(), /catch .*Kickflip.*Ollie/);
+        assert.match(await p.locator('#endCopy').textContent(), new RegExp('catch .*' + callName('Kickflip') + '.*' + callName('Ollie')));
       }
       else {
         const [frontBolt, tailBolt] = await catchTargets();
@@ -464,13 +489,13 @@ try {
         await p.waitForSelector('body[data-scene="result"] #splits button:first-child', { timeout: 6500 });
         assert.deepEqual(
           await p.locator('#splits button b').allTextContents(),
-          calls.map(([trick]) => trick),
+          calls.map(([trick]) => callName(trick)),
         );
         await shot('balance-' + label + '-result');
         for (const [gate, [trick, move]] of calls.entries()) {
           if (!move) continue;
           await tap('#splits button:nth-child(' + (gate + 1) + ')');
-          await p.waitForFunction((trick) => document.getElementById('filmMove').textContent === trick, trick);
+          await p.waitForFunction((trick) => document.getElementById('filmMove').textContent === trick, callName(trick));
           assert.equal(await state(), 'replay');
           if (wide) assert.match(await p.locator('#filmDetail').textContent(), /Sketchy catch/);
           assert.equal(await p.locator('#onGrip[data-balance="true"]').count(), 0);
@@ -488,7 +513,7 @@ try {
         }
         if (fullRun) {
           await tap('#splits button:nth-child(3)');
-          await p.waitForFunction(trick => document.querySelector('#filmMove').textContent === trick, calls[2][0]);
+          await p.waitForFunction(trick => document.querySelector('#filmMove').textContent === trick, callName(calls[2][0]));
           const at = Number(await p.locator('#tape').inputValue());
           await tap('#freezeRun');
           await p.waitForFunction(t => Number(document.querySelector('#tape').value) > t, at);
@@ -514,7 +539,7 @@ try {
         const tape = JSON.parse(record);
         assert.equal(tape.creative, true);
         assert.deepEqual(tape.results.map((r) => r.idx), [4, -1, 3, 1, 2]);
-        assert.equal(tape.results[1].move.key, '-1:1');
+        assert.equal(tape.results[1].move.key, nollie ? 'n:-1:1' : '-1:1');
         assert.ok(tape.cues.some(([, name]) => /^plant(Front|Back)$/.test(name)));
         assert.ok(tape.cues.some(([, name]) => /^catch(Front|Back)$/.test(name)));
         await p.reload();
@@ -523,7 +548,7 @@ try {
         await tap('#ownLine');
         await tap('#bestFilm');
         await tap('#instants button:nth-child(2)');
-        await p.waitForFunction(() => document.getElementById('filmMove').textContent === 'Hardflip');
+        await p.waitForFunction(trick => document.getElementById('filmMove').textContent === trick, callName('Hardflip'));
         assert.match(await p.locator('#filmDetail').textContent(), /FS 180°.*1 kickflip/);
         for (const kind of ['plant', 'catch']) {
           const [time, name] = tape.cues.find(([, name]) => name.startsWith(kind));
@@ -594,7 +619,7 @@ try {
           await tap('#bestFilm');
           assert.equal(await state(), 'replay');
           await tap('#instants button:nth-child(5)');
-          await p.waitForFunction(()=>document.querySelector('#filmMove').textContent === 'Tre flip');
+          await p.waitForFunction(trick=>document.querySelector('#filmMove').textContent === trick, callName('Tre flip'));
           await shot('best');
         }
       }

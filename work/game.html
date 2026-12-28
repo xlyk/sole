@@ -57,7 +57,7 @@
   <g class="pad tail">
    <circle id="tailPad" r="17"/>
    <g id="tailMark"><path d="M0 -17V-31"/><rect x="-29" y="-52" width="58" height="21" rx="10.5"/><text y="-38">SNAP</text></g>
-   <line id="scoopArrow" marker-end="url(#direction)"/>
+   <path id="scoopArrow" marker-end="url(#direction)"/>
   </g>
   <g class="pad front">
    <circle id="frontPad" r="17"/>
@@ -184,6 +184,9 @@
   <button id="settingsDone" autofocus>Done<i data-icon="check"></i></button>
  </div>
  <section id="playbackSettings">
+  <button id="nollie" class="option" aria-pressed="false">
+   <span>Nollie<small id="popHint">Pop the nose with your front foot.</small></span><i class="slider"></i>
+  </button>
   <div id="speedSection">
    <div class="sectionTitle"><h2 id="speedTitle">Trick speed</h2><span id="rollingSpeed" hidden></span></div>
    <div id="rates" role="group" aria-labelledby="speedTitle"></div>
@@ -224,7 +227,8 @@
  <p><strong>Hold your device sideways.</strong> Turning upright pauses the game. Turn back to resume. On a rail or manual, press both halves of the board again to continue.</p>
  <p><strong>First ollie.</strong> Open Practice and tap First ollie. Follow both arrows and lift. The lesson holds the board for your catch once, then you try it at your own speed. Skip any time or restart from Settings.</p>
  <p><strong>Free skate.</strong> In Practice, start with one thumb on the white tail ring and one on the lime front ring. Move both. Snap the tail straight back and slide the front thumb toward the nose for an ollie.</p>
- <p><strong>Spin the board.</strong> Scoop the tail toward your heels for a backside spin or toward your toes for frontside. A short scoop gives you a half-turn. A wider, quicker sweep keeps the board spinning.</p>
+ <p><strong>Scoop in an arc.</strong> Pull the white ring out past the end of the board, then curve it around toward your heels or toes. A short hook turns the board 180°. For a tre flip, sweep a wider curve toward your heels while flicking off the heel edge with the other thumb.</p>
+ <p><strong>Nollie.</strong> In Settings, turn on Nollie to pop from the nose. Snap or scoop with the front foot on white. Use the rear foot on lime to slide toward the tail or flick off either edge. Lift both thumbs and catch as usual.</p>
  <p><strong>Flip it.</strong> Flick your front thumb off the heel edge for a kickflip or the toe edge for a heelflip. Try a longer flick for a double. Mix either flick with a scoop. Your hands set the rotation, even when a guide is selected.</p>
  <p><strong>Catch any turn.</strong> Lift both thumbs. Each time the grip lights up, catch it or let it keep turning. Touch one half of the grip to slow it briefly, then press the other half while the first thumb stays down. Either foot can catch first. If the board gets away, lift and try the next turn.</p>
  <p><strong>Catch quality.</strong> Aim for the bolt circles. Good timing and feet centered over both trucks earn Perfect. Wider, narrower or off-center landings score Clean, Solid or Sketchy. Even a Sketchy catch keeps your line alive.</p>

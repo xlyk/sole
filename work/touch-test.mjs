@@ -1,5 +1,6 @@
 // Run after building SOLE.html. Default: both phones, full gesture matrix and
 // consecutive line. --quick: smoke test. --line or line: Watch and line only.
+// --nollie: nose-pop setup, catches and calls in both stances. Add --fisheye for the rolling lens.
 // Use actual Chrome touch contacts throughout, without game hooks or a fake clock.
 import { flickSensitivity, sweepSensitivity } from './controls.config.js';
 import { chromium } from 'playwright-core';
@@ -8,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 
 const fisheye = process.argv.includes('--fisheye');
+const nollie = process.argv.includes('--nollie');
 const lesson = process.argv.includes('--lesson');
 const quick = process.argv.includes('--quick');
 const onlyLine = process.argv.some((a) => ['line', '--line'].includes(a));
@@ -36,7 +38,7 @@ async function check(width, height, nativeStance) {
   let label = 'initial';
   const capture = (name) =>
     page.screenshot({
-      path: 'touch-' + size + '-' + name.replaceAll(' ', '-') + '.jpg',
+      path: (nollie ? 'touch-nollie-' : 'touch-') + size + '-' + name.replaceAll(' ', '-') + '.jpg',
       quality: 92,
     });
   const text = async (selector) => (await page.locator(selector).textContent()).trim();
@@ -99,6 +101,8 @@ async function check(width, height, nativeStance) {
         return {
           start,
           end,
+          mid: el.hasAttribute('data-mid-x') ? xy(arrow, 'data-mid-x', 'data-mid-y') : null,
+          path: el.getAttribute('d'),
           hit: document.elementFromPoint(...start)?.id,
           visible: el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden',
         };
@@ -115,9 +119,19 @@ async function check(width, height, nativeStance) {
     }
     const [tail, front] = projected.map((p, i) => point(i + 1, ...p.start));
     const [snap, flick] = projected.map((p, i) => point(i + 1, ...p.end));
-    assert.equal(tail.x > front.x, stance === 'Regular', 'Lens must preserve the lead foot');
+    const mid = projected[0].mid && point(1, ...projected[0].mid);
+    assert.equal(!!mid, /shove-it|varial kickflip|tre flip/i.test(name), 'Only scoops should curve: ' + name);
+    if (mid) {
+      assert.match(projected[0].path, /[QC]/i, 'Scoop must visibly bend');
+      const dx = snap.x - tail.x, dy = snap.y - tail.y;
+      const bend = Math.abs(dx * (mid.y - tail.y) - dy * (mid.x - tail.x)) / Math.hypot(dx, dy);
+      assert.ok(bend > 5, 'Scoop midpoint sits on the straight chord');
+    }
+    // The pad ids describe the pop and slide roles. The nose is the
+    // popping end for Nollie, but the lead foot still catches in front.
+    assert.equal(tail.x > front.x, (stance === 'Regular') !== name.startsWith('Nollie'), 'Pop end changed');
     if (wide) assert.ok(Math.abs(tail.x - front.x) > Math.abs(tail.y - front.y), 'Board must roll across the screen');
-    return { tail, front, snap, flick };
+    return { tail, front, snap, flick, mid };
   }
   async function chooseMode(mode, initial = false) {
     if (!initial) await tap('#changeMode');
@@ -257,6 +271,7 @@ async function check(width, height, nativeStance) {
   }
   async function launch(p, first, name, shots, hold) {
     await pressPair(p, first);
+    if (p.mid) await move(...pair(p.mid, p.front, first));
     await move(...pair(p.snap, p.front, first));
     await frame();
     if (shots) await page.waitForTimeout(125);
@@ -267,10 +282,10 @@ async function check(width, height, nativeStance) {
     }
     assert.ok(
       loaded > (shots ? 345 : 226) && loaded <= 362,
-      'Rear snap should rock the deck without taking off: ' + loaded,
+      'The pop stroke should rock the deck without taking off: ' + loaded,
     );
     if (shots) await capture('snap');
-    // Keep the rear contact at the tip of its own projected arrow.
+    // Keep the pop contact at the tip of its own projected arrow.
     await move(...pair(p.snap, p.flick, first));
     await progress(420);
     const current = await state();
@@ -402,10 +417,12 @@ async function check(width, height, nativeStance) {
   async function attempt(stance, mode, name, first, kind = 'landed', lineIndex = 0) {
     label = [stance, mode, name, first, kind].join('-');
     const p = lineIndex > 1 ? await padsFor(stance, name) : await setup(stance, mode, name);
-    const shots = kind === 'landed' && name === 'Kickflip' && mode === 'challenge' && stance === nativeStance;
+    const shots = kind === 'landed' && stance === nativeStance &&
+      ((name === 'Kickflip' && mode === 'challenge') || name === 'Nollie tre flip');
     if (shots) await capture('setup');
     if (lineIndex) await capture(name + '-pads');
-    targetPass = { 'Double kickflip': [0, 2], '360 shove-it': [2, 0], 'Tre flip': [2, 1] }[name] || null;
+    const base = name.replace(/^Nollie /, '');
+    targetPass = { 'double kickflip': [0, 2], '360 shove-it': [2, 0], 'tre flip': [2, 1] }[base.toLowerCase()] || null;
     await launch(p, first, name, shots, kind === 'held');
     await catchBoard(kind, first === 'tail' ? 'front' : 'back', shots);
     const expected = {
@@ -417,6 +434,10 @@ async function check(width, height, nativeStance) {
     const final = await state();
     assert.match(final.phase, expected);
     assert.equal(final.fingers, 0);
+    if (kind === 'landed' && name.startsWith('Nollie')) {
+      assert.equal(final.name, name);
+      assert.ok(final.phase.startsWith(name + ' · '), 'Recognized the wrong nose-pop trick: ' + final.phase);
+    }
     if (shots) await capture('landed');
     if (kind !== 'landed') await capture('missed-' + kind);
     if (lineIndex) await capture(name + '-landed');
@@ -583,7 +604,17 @@ async function check(width, height, nativeStance) {
       };
       const snap = scoop ? stroke(tail, 0, scoop, Math.abs(scoop) * 0.67 / sweepSensitivity) : stroke(tail, -1, 0.38, 0.83);
       const edge = stroke(front, 1, Math.sign(flick) * 0.92, Math.abs(flick) * 0.72 / flickSensitivity);
-      await launch({tail, front, snap, flick:edge}, first, 'Free skate', false, false);
+      // Pull out toward the end of the board before bringing the
+      // thumb across the heel or toe side. The chord alone cannot pop.
+      const outward = 0.38 * Math.hypot(snap.x - tail.x, snap.y - tail.y) / distance;
+      const mid = scoop && point(1, (tail.x + snap.x) / 2 - outward * dx, (tail.y + snap.y) / 2 - outward * dy);
+      if (expected === 'Varial kickflip') {
+        await pressPair({tail, front}, first);
+        await move(...pair(snap, edge, first));
+        await up();
+        await idle('A straight lateral swipe launched without a scoop');
+      }
+      await launch({tail, front, snap, flick:edge, mid}, first, 'Free skate', false, false);
       if (expected === 'Under-rotated') {
         await progress(980);
         assert.match(await text('#phase'), /Under-rotated/);
@@ -622,6 +653,35 @@ async function check(width, height, nativeStance) {
     assert.match(await text('#fiveHint'), /Called Double kickflip.*Catch the second/);
     assert.equal(await text('#fiveTitle'), 'Line broken');
     console.log('PASS', size, label, 'actual trick shown, zero points');
+  }
+  async function nollieChecks() {
+    label = 'nollie-setup';
+    if (!(await text('#stance')).includes(nativeStance)) await tap('#stance');
+    const first = nativeStance === 'Regular' ? 'tail' : 'front';
+    const toggle = async (on) => {
+      await tap('#settings');
+      await tap('#nollie');
+      assert.equal(await page.locator('#nollie').getAttribute('aria-pressed'), String(on));
+      await tap('#settingsDone');
+    };
+    await toggle(true);
+    const [nose, slide] = await freePads();
+    assert.equal(nose.x < slide.x, nativeStance === 'Regular', 'Free skate must pop from the nose');
+    await capture('free');
+    for (const name of ['Nollie', 'Nollie kickflip', 'Nollie tre flip']) {
+      await attempt(nativeStance, 'practice', name, first);
+    }
+    await attempt(nativeStance, 'challenge', 'Nollie shove-it', first, 'landed', 1);
+    await tap('#setOpener');
+    const order = await page.locator('#fiveCalls b').allTextContents();
+    assert.equal(order.length, 5);
+    assert.equal(order[0], 'Nollie shove-it');
+    assert.ok(order.every(name => name.startsWith('Nollie')));
+    await tap('#fiveResume');
+    await chooseMode('practice');
+    await toggle(false);
+    await setup(nativeStance, 'practice', 'Kickflip');
+    console.log('PASS', size, 'Nollie mode, calls, catches and return to a tail pop');
   }
   async function watch() {
     label = 'watch-exit';
@@ -685,6 +745,11 @@ async function check(width, height, nativeStance) {
         log.plants.push(grip.dataset.planted);
       }).observe(grip, { attributes: true, attributeOldValue: true, attributeFilter: ['data-planted'] });
     });
+    if (nollie) {
+      await nollieChecks();
+      assert.deepEqual(errors, []);
+      return;
+    }
     if (process.argv.includes('--free')) {
       await freeChecks();
       assert.deepEqual(errors, []);

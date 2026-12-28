@@ -1,6 +1,6 @@
 # SOLE • Pier 07
 
-A first-person WebGL skate game with freeform flatground tricks and eight guided demos. Open **SOLE.html** in a WebGL 2 browser on a phone or tablet in landscape. The built game includes every model, texture, font, and sound. You can use it offline.
+A first-person WebGL skate game with freeform flatground tricks and eight guides you can ride from the tail or nose. Open **SOLE.html** in a WebGL 2 browser on a phone or tablet in landscape. The built game includes every model, texture, font, and sound. You can use it offline.
 
 ## Ride with two thumbs
 
@@ -10,18 +10,22 @@ Turning upright pauses the current session. Turn sideways again to resume. If yo
 
 **Fisheye view** is optional. Tap the sun icon and switch it on to see both feet and the next obstacle at the same time. Regular keeps the left foot forward and Goofy keeps the right foot forward. The ground scrolls left to right in Regular and right to left in Goofy. Your thumb targets follow the board in each stance. The game remembers this choice on the device when browser storage is available. Switch it off in the same menu for the original camera.
 
+**Nollie** is in **Settings**. Turn it on to pop from the nose in Practice, Street and Challenge. Your front foot snaps or scoops the white ring on the nose. Your back foot slides toward the tail or flicks off an edge on the lime ring. Stance and travel direction stay the same. In Street you can change ends for the next pop without changing the current trick or its replay. The game remembers this choice on the device when storage is available.
+
 **New to the controls?** Tap **First ollie** in Practice. Use both arrows and lift both thumbs. The lesson pauses the first ollie when the grip is ready. Touch both halves to finish the guided catch. Your next ollie runs without the pause at your selected speed. Keep the same tail snap and change the front slide to a flick for the kickflip. You can skip any time or restart the lesson in Settings.
 
 1. Touch the white ring on the tail and the lime ring by your front shoe. Either thumb can go down first. Wait for both to touch the board before you move them.
-2. Snap your back thumb straight back to pop, or scoop it toward your heels for a backside spin (BS) or your toes for frontside (FS). Slide your front thumb toward the nose for an **ollie** or shove-it. Flick off the heel edge for a **kickflip** or the toe edge for a **heelflip**. Both strokes are required.
+2. For a tail pop, snap your back thumb straight back. To spin, pull it past the tail and curve around toward your heels for backside (BS) or toward your toes for frontside (FS). Slide your front thumb toward the nose for an **ollie** or shove-it. Flick off the heel edge for a **kickflip** or the toe edge for a **heelflip**. Both strokes are required.
 3. Lift both thumbs at takeoff. Watch the grip return between your shoes. The bolt rings light up each time the board comes back level and straight enough to catch. A long heel-side flick can land a kickflip on the first pass or a double on the next.
-4. Press anywhere on the grip. The first touch briefly slows the rotation, giving you about 100 ms at 1× to touch the opposite half while holding the first thumb down. Either foot can land first. If the board slips away, lift and try the next pass. Your check marks and shoes follow your placement.
+4. Press anywhere on the grip. The first touch briefly slows the rotation, giving you about 100 ms at 1× in Practice and Challenge, or 180 ms in Street, to touch the opposite half while holding the first thumb down. Either foot can land first. If the board slips away, lift and try the next pass. Your check marks and shoes follow your placement.
 
 **Catch quality** depends on the timing and how close both feet are to their trucks. The circles show the best spots. Landing over both bolt sets at the right instant scores **Perfect**. As your feet move toward the middle, tips or side edges, your grade falls through **Clean**, **Solid** and **Sketchy**. The less centered foot costs more. A Sketchy catch still counts and keeps the line going, with fewer points.
 
 **Trick speed** carries over between Practice, Challenge and Street. Open the **Settings** gear and tap a speed before you pop. Tap **Done** to resume. In Street the speed applies from the next pop. During a replay the same gear opens a separate playback speed control. Try **1×** for the quickest catch, **0.5×** to learn the timing, or **0.25×** and **0.1×** to study the rotation. The snap stays responsive. The speed changes both the wait for the grip and how long you have to catch. Street approach speed, rail balance and replay playback are independent.
 
 Practice starts in **Free skate**. Tap the name to choose from eight guides or return to Free skate. The arrows suggest movements. You can land a different trick, see its grade and get a correction for the guide you chose. A wrong trick breaks a Challenge line. A missed catch leaves feedback until your next setup.
+
+**For a 360 flip**, choose **Tre flip**. Follow the white arrow in a wide hook while flicking off the heel edge with the other thumb. Use a shorter hook for a varial kickflip. A straight sideways swipe no longer spins the board. With Nollie on, choose **Nollie tre flip** and make the hook around the nose instead.
 
 Distance, speed and the shape of your strokes set the rotation. A wider scoop gives you more spin. A longer flick gives you more flip. Combine the two and watch for the board to line up on both axes. The game names the rotation you actually stop. Combinations without a familiar name get a description such as **FS 540 double heelflip**. Some gestures leave the board sideways or upside down at landing.
 
@@ -32,15 +36,15 @@ Distance, speed and the shape of your strokes set the rotation. A wider scoop gi
 | Snap back | Flick off the toe edge | Heelflip |
 | Short scoop toward your heels | Slide toward the nose | Pop shove-it |
 | Short scoop toward your heels | Flick off the heel edge | Varial kickflip |
-| Wide sweep toward your heels | Slide toward the nose | 360 shove-it |
-| Wide sweep toward your heels | Flick off the heel edge | Tre flip |
+| Wide scoop toward your heels | Slide toward the nose | 360 shove-it |
+| Wide scoop toward your heels | Flick off the heel edge | Tre flip |
 | Snap back | Long heel-side flick, catch the second pass | Double kickflip |
 | Snap back | Long toe-side flick, catch the second pass | Double heelflip |
 | Short scoop toward your toes | Slide toward the nose | Frontside shove-it |
 | Short scoop toward your toes | Flick off the heel edge | Hardflip |
 | Short scoop toward your toes | Flick off the toe edge | Varial heelflip |
 | Short scoop toward your heels | Flick off the toe edge | Inward heelflip |
-| Wide sweep toward your toes | Flick off the toe edge | Laser flip |
+| Wide scoop toward your toes | Flick off the toe edge | Laser flip |
 
 ### Study a trick
 
@@ -108,8 +112,8 @@ Open **Settings → Sensitivity** in the mode selector or while skating. Drag ei
 
 | Control | Thumb | Range | Default |
 | --- | --- | --- | --- |
-| Flick | Front, both flip directions | 0–100 | 50 |
-| Sweep | Rear, both spin directions | 0–100 | 50 |
+| Flick | Front for a tail pop, rear for Nollie | 0–100 | 50 |
+| Sweep | Rear for a tail pop, front for Nollie | 0–100 | 50 |
 
 At 0, that thumb produces no rotation. Both thumbs still need to move for an ollie. At very low settings some tricks need more swipe distance than the screen allows. The browser remembers your changes on this device when local storage is available. Catch timing for a given rotation and trick speed stay the same.
 
@@ -146,6 +150,8 @@ To set the build defaults, edit `flickSensitivity` and `sweepSensitivity` in [co
 ## Check a build
 
 Run `npm run test:logic` for deterministic input, poses, timing, signed spin and flip combinations, Street calls, interruption recovery, challenge history and the daily rotation. Run `npm run test:mobile` and `npm run test:street` for the corresponding Chrome suites. These tests use mobile emulation. They do not measure performance on a physical phone.
+
+Use `node touch-test.mjs --nollie` for nose pops, flicks, curved tre flips and Challenge calls. Add `--fisheye` to check both stances in the rolling view. Run `node street-test.mjs --nollie` for all three routes and replay and `node trace-test.mjs --nollie` for the two shoe paths.
 
 Use `node touch-test.mjs --free` for different catches with the same stroke, combinations outside the guides and missed rotations. Add `--fisheye` to repeat with the wide lens. Use `node touch-test.mjs --lesson` for the first ollie, release, real-time retry, kickflip transfer, muted cues and haptic event checks. Use `--coaching` for specific corrections, including the right catch on the wrong trick. Use `node street-test.mjs creative` for Own line, separate bests and replays.
 

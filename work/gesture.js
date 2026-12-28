@@ -25,7 +25,7 @@ export const snapSlant = 0.38;
 const clamp01 = x => Math.max(0, Math.min(1, x));
 
 export function stroke(rear) {
-  return { rear, x: 0, y: 0, snap: 0, travel: 0, reach: 0, swept: 0, samples: [] };
+  return { rear, x: 0, y: 0, snap: 0, pull: 0, travel: 0, reach: 0, swept: 0, samples: [] };
 }
 
 // Estimate tip velocity over the last 60 ms of actual movement. Ignore
@@ -49,9 +49,8 @@ function speed(samples, x, y, t) {
   return Math.tanh((velocity - 7) / 5);
 }
 
-// Positive x points to the nose, positive y to the heel edge. A scoop
-// imparts spin in either direction. A straight pop or slide stays quiet
-// through small finger jitter. Smoothly blend diagonal strokes in between.
+// Positive x points from the pop end toward the sliding foot, positive y
+// to the heel edge. The same local stroke works at either end of the board.
 export function sampleStroke(s, x, y, t) {
   if (x === s.x && y === s.y) return;
   s.swept += s.x * y - x * s.y;
@@ -66,8 +65,22 @@ export function sampleStroke(s, x, y, t) {
   if (!length || (!s.rear && x < -0.2 * length)) return;
   const sideways = Math.abs(y) / length;
   const u = clamp01(s.rear ? (sideways - 0.46) / 0.51 : (sideways - 0.19) / 0.45);
-  const arc = Math.min(Math.abs(s.swept) / length, 0.75 * length);
-  const drive = (length + 0.09 * arc) * u * u * (3 - 2 * u);
+  let drive = length * u * u * (3 - 2 * u);
+  if (s.rear) {
+    // Twice the signed area between the stroke and its chord, relative
+    // to squared reach. Pull out first and curl back toward the board.
+    // A straight wipe encloses no area. One intermediate sample on a
+    // fast hook gives full drive, just like a densely sampled arc.
+    s.pull = Math.max(s.pull, -x);
+    const radius = Math.max(length, s.travel);
+    const bend = -Math.sign(y) * s.swept / (radius * radius);
+    // An inward-only arc can enclose area too. Require an outward pull
+    // relative to the stroke's peak size so retraction cannot fake one.
+    const curl = clamp01((Math.min(bend, s.pull / radius) - 0.08) / 0.12);
+    drive *= curl * curl * (3 - 2 * curl);
+  } else {
+    drive *= 1 + 0.09 * Math.min(Math.abs(s.swept) / (length * length), 0.75);
+  }
   // Preserve the strongest part of the brush through fingertip retraction.
   // A fast finish adds reach, but cannot turn a straight slide into a flip.
   const reach = drive * (1 + 0.016 * lift);

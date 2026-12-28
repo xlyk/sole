@@ -58,10 +58,13 @@ export function tracer(s, view, onTime) {
       }
     }
     far = clamp(far, 36, 95);
+    // A nose scoop starts high in the frame. Keep the controls opposite
+    // the actual shoe, including goofy stance and fisheye projection.
+    $('trackInstructions').classList.toggle('right', path[0].x < innerWidth / 2);
   }
   let lastStep = -1, lastHand, lastStage;
   function screen() {
-    const key = [s.idx, s.goofy, s.traceFoot, s.fisheye, innerWidth, innerHeight].join(':');
+    const key = [s.idx, s.goofy, s.nollie, s.traceFoot, s.fisheye, innerWidth, innerHeight].join(':');
     if (token !== key) {
       reset();
       token = key;
@@ -75,13 +78,13 @@ export function tracer(s, view, onTime) {
     lastHand = hand;
     lastStage = stage;
     const tr = tricks[s.idx],
-      rear = !!tr.spin && (!tr.roll || s.traceFoot !== 'front'),
+      rear = tr.spin && tr.roll ? s.traceFoot === 'back' : !!tr.spin !== !!s.nollie,
       foot = rear ? (s.goofy ? 'Left' : 'Right') : s.goofy ? 'Right' : 'Left';
     const score = covered ? Math.round(100 * clamp(1 - (precision + pointsLost) / covered)) : 0;
 
     const p = path[now],
       end = path[stage ? path.length - 1 : far];
-    const verb = stage ? 'Return' : !rear && tr.spin ? 'Flick' : tr.move;
+    const verb = stage ? 'Return' : rear === !!s.nollie && tr.spin ? 'Flick' : tr.move;
     $('traceFoot').hidden = !(tr.roll && tr.spin);
     write('traceFoot', rear ? 'Trace front' : 'Trace back');
     const msg = stage === 2 ? 'Trace complete' : verb + '  ·  ' + foot + ' foot';
@@ -215,7 +218,7 @@ export function tracer(s, view, onTime) {
     hand = end;
   }
   function cueContacts(before, after) {
-    const times = demoContacts(tricks[s.idx]);
+    const times = demoContacts(tricks[s.idx], s.nollie);
     if (before < times.front && after >= times.front) sound('catchFront');
     if (before < times.back && after >= times.back) sound('catchBack');
   }

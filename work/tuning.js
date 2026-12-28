@@ -36,6 +36,12 @@ export function installTuning(panel) {
   const tab = find('sensitivityTab'), back = find('tuningBack');
   const sliders = find('sensitivityPanel'), reset = find('resetSensitivity');
   function page(tuning) {
+    if (tuning) {
+      const nollie = find('nollie').getAttribute('aria-pressed') === 'true';
+      find('sensitivityPanel').querySelectorAll('.tuneAxis label span').forEach((label, i) => {
+        label.textContent = (nollie !== Boolean(i) ? 'Rear' : 'Front') + ' thumb';
+      });
+    }
     panel.classList.toggle('tuning', tuning);
     sliders.hidden = back.hidden = !tuning;
     tab.hidden = tuning;

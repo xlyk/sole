@@ -1,3 +1,5 @@
+import { trickName } from './recognition.js';
+
 // A set is an ordered draw without replacement. Explicit retries keep the
 // entire order, including the opener. The daily draw uses the same UTC day
 // everywhere and requires neither a network request nor an account.
@@ -100,7 +102,7 @@ export function resultText(summary, tricks) {
   const title = day ? 'Daily five · ' + day + ' UTC' : 'Challenge';
   const speeds = [...new Set(rows.map((r) => r.rate + '×'))].join(' / ');
   const stance = rows[0].goofy ? 'Goofy' : 'Regular';
-  const calls = order.map((id) => tricks[id].name).join(' → ');
+  const calls = order.map((id, i) => trickName(tricks[id].name, rows[i]?.nollie ?? rows.at(-1)?.nollie)).join(' → ');
   const marks = rows.map((r) => !r.success ? '×' : r.grade === 'Perfect' ? '★' : '✓').join(' ');
   return [
     'SOLE · ' + title,
@@ -110,7 +112,7 @@ export function resultText(summary, tricks) {
   ].join('\n');
 }
 
-export function createChallenge({ tricks, start, pause, resume, exit, sound, canOpen }) {
+export function createChallenge({ tricks, start, pause, resume, exit, sound, canOpen, nosePop }) {
   const $ = (id) => document.getElementById(id);
   const panel = $('fivePanel');
   const opener = $('setOpener');
@@ -119,7 +121,7 @@ export function createChallenge({ tricks, start, pause, resume, exit, sound, can
   const book = challengeBook(tricks.length, storage);
   const show = (id, visible) => { $(id).hidden = !visible; };
   const text = (id, value) => { $(id).textContent = value; };
-  const name = (i) => tricks[i].name;
+  const name = (i, nollie = nosePop()) => trickName(tricks[i].name, nollie);
   let sharing = 0;
 
   function render() {
@@ -151,7 +153,7 @@ export function createChallenge({ tricks, start, pause, resume, exit, sound, can
       if (up) row.setAttribute('aria-current', 'step');
       if (attempt) row.className = attempt.success ? 'made' : 'miss';
       const call = document.createElement('b');
-      call.textContent = name(id);
+      call.textContent = name(id, attempt?.nollie);
       const grade = document.createElement('span');
       grade.textContent = attempt ? (attempt.success ? attempt.grade : attempt.result) : up ? 'Up next' : '';
       const points = document.createElement('strong');

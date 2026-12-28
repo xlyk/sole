@@ -26,9 +26,19 @@ assert.equal(caught(-4,-2).detail,'FS 720° · 2 heelflips');
 const keys = new Set();
 for (let i=-12;i<=12;i++) for (let j=-8;j<=8;j++) {
   const r = caught(i,j);
+  const nose = recognize({caught:true,caughtSpin:i,caughtRoll:j},true);
+  assert.equal(nose.idx,r.idx);
+  assert.equal(nose.value,r.value);
+  assert.ok(nose.nollie && !keys.has(nose.key) && nose.key !== r.key);
+  assert.match(nose.name,/^Nollie( |$)/);
+  keys.add(nose.key);
   assert.ok(r.name && r.detail && r.value>0);
   assert.ok(!keys.has(r.key));
   keys.add(r.key);
+}
+for (const [spin,roll,name] of [[0,0,'Nollie'],[1,0,'Nollie shove-it'],[2,1,'Nollie tre flip'],
+  [-1,1,'Nollie hardflip'],[-4,-2,'Nollie FS 720 double heelflip']]) {
+  assert.equal(recognize({caught:true,caughtSpin:spin,caughtRoll:roll},true).name,name);
 }
 assert.match(missAdvice({spin:312/180,roll:0.94}).tip,/312°.*0.94.*tail/);
 assert.match(missAdvice({spin:0.006,roll:0.79}).tip, /Flick farther/);

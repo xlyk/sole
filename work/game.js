@@ -1,7 +1,7 @@
 import { createFlight, updateImpulse, advanceFlight, checkFoot, releaseFoot, secureFlight, missFlight } from './flight.js';
-import { recognize, missAdvice, rotationText } from './recognition.js';
+import { recognize, missAdvice, rotationText, trickName } from './recognition.js';
 import { createChallenge } from './challenge.js';
-import { correction, cleanerCatch, landingFeedback } from './coach.js';
+import { correction, cleanerCatch, landingFeedback, nollieTip } from './coach.js';
 import { installTuning } from './tuning.js';
 import { boardControls, catchAdvice, touchDevice, moveHint } from './thumbs.js';
 import { landscapeFullscreen, requireLandscape } from './orientation.js';
@@ -60,6 +60,14 @@ const state = {
   reverse: false,
 };
 const s = state;
+// The current pose can be a recorded trick. Keep the player's preference
+// separate so a replay or a change mid-line never switches the loaded foot.
+const nollieKey = 'sole-pier07-nollie';
+let useNollie = false;
+try { useNollie = localStorage.getItem(nollieKey) === '1'; } catch {}
+s.nollie = useNollie;
+s.traceFoot = useNollie ? 'front' : 'back';
+const nosePop = () => useNollie;
 document.body.classList.toggle('touch', touchDevice);
 // The chosen drill remains independent of the measured rotation throughout
 // the attempt. idx is also the demo to study when free skating.
@@ -162,7 +170,7 @@ function markSelected(id, index) {
 }
 makeMenu(
   'trickList',
-  ['Free skate', ...tricks.map((tr) => tr.name)],
+  ['Free skate', ...tricks.map((tr) => trickName(tr.name, useNollie))],
   (i) => select(i - 1, i === 0),
 );
 makeMenu(
@@ -246,7 +254,7 @@ function lessonButtons() {
   const available = touchDevice && !inRun && !challenge && !study && !drawMode;
   document.body.classList.toggle('lesson', !!lesson && available);
   show('lesson', available && (lesson || (offer && !playing && !thumbs.active())));
-  set('lesson', lesson ? 'Skip lesson' : 'First ollie');
+  set('lesson', lesson ? 'Skip lesson' : s.nollie ? 'First nollie' : 'First ollie');
 }
 function clearNote() {
   feedback = null;
@@ -302,7 +310,7 @@ function drawFoot() {
   hud();
 }
 const race = streetController({
-  s, keys, visualSetting, closePops, trickRate: () => rate, onLand: vibrate,
+  s, keys, visualSetting, closePops, trickRate: () => rate, onLand: vibrate, nosePop,
   catchInterrupted: () => thumbs.issue() === 'cancelled',
   catchHint: (flight, full) => {
     const note = diagnoseMiss(flight);
@@ -368,7 +376,7 @@ const thumbs = boardControls(s, {
   },
 });
 const sets = createChallenge({
-  tricks, sound, exit: openModes, pause: suspend, resume: schedule,
+  tricks, sound, exit: openModes, pause: suspend, resume: schedule, nosePop,
   canOpen: () => !thumbs.active() && !playing && called === null,
   start(idx) {
     reset();
@@ -403,7 +411,8 @@ function leaveStreet() {
   inRun = false;
   race.leave();
   const { style, quality, fps, goofy, art, fisheye } = s;
-  Object.assign(s, practiceSnapshot, { style, quality, fps, goofy, art, fisheye, line: null });
+  Object.assign(s, practiceSnapshot, { style, quality, fps, goofy, art, fisheye, line: null, nollie: useNollie });
+  s.traceFoot = useNollie ? 'front' : 'back';
   refresh();
 }
 let saving = false;
@@ -413,7 +422,7 @@ async function photo() {
   closePops();
   try {
     const filename =
-      'SOLE-' + active().name.replaceAll(' ', '-') + '-' + String(Math.round(s.t * 1000)) + 'ms.png';
+      'SOLE-' + trickName(active().name, s.nollie).replaceAll(' ', '-') + '-' + String(Math.round(s.t * 1000)) + 'ms.png';
     const blob = await view.photo(s);
     if (!blob) throw new Error('Image could not be encoded.');
     const a = document.createElement('a');
@@ -470,13 +479,14 @@ function select(n, free = false) {
   freePractice = free;
   if (free && drawMode) drawFoot();
   if (free && guides) toggleGuides();
-  s.traceFoot = 'back';
+  s.traceFoot = s.nollie ? 'front' : 'back';
   s.idx = free ? 0 : (n + tricks.length) % tricks.length;
   refresh();
 }
 function title() {
   const free = s.free && !study && !drawMode;
-  const name = landed?.name || (free ? 'Free skate' : active().name);
+  placePrompts();
+  const name = landed?.name || (free ? 'Free skate' : trickName(active().name, s.nollie));
   set('name', name);
   set('trickCount', free ? '' : challenge ? '/ 05' : '/ 08');
   $('choose').classList.toggle('long', name.length > 12);
@@ -514,7 +524,7 @@ function challengeScore() {
 }
 function diagnoseMiss(flight = s.flight) {
   const issue = thumbs.issue();
-  if (issue === 'late' || !issue) return missAdvice(flight);
+  if (issue === 'late' || !issue) return missAdvice(flight, s.nollie);
   const note = catchAdvice(issue, s.placement);
   if (flight && issue !== 'cancelled') note.angles = rotationText(flight.spin, flight.roll);
   return note;
@@ -524,10 +534,10 @@ function advice() {
   if (s.miss) return feedback?.tip || 'Lift and catch when the grip returns.';
   if (wrongCall()) {
     const hint = correction(tricks[called], landed, s.flight);
-    return challenge ? 'Called ' + tricks[called].name + '. ' + hint : hint;
+    return challenge ? 'Called ' + trickName(tricks[called].name, s.nollie) + '. ' + hint : hint;
   }
   if (lesson === 'guided') return 'Caught. Try again at your own speed without the pause.';
-  if (lesson === 'solo') return 'Ollie landed. Now change just the front stroke.';
+  if (lesson === 'solo') return s.nollie ? 'Nollie landed. Now change just the rear stroke.' : 'Ollie landed. Now change just the front stroke.';
   if (grade === 'Sketchy' || grade === 'Solid') return cleanerCatch(s.placement);
   if (line === 5) return 'Five landed in a row.';
   if (landed && !challenge) return landed.detail;
@@ -540,7 +550,7 @@ function hud() {
   const tr = active();
   if (i !== phase) {
     phase = i;
-    let txt = tr.tips[i]
+    const txt = s.nollie ? nollieTip(tr, i, s.goofy) : tr.tips[i]
       .replaceAll('{front}', s.goofy ? 'right' : 'left')
       .replaceAll('{back}', s.goofy ? 'left' : 'right');
     set('tip', txt);
@@ -552,12 +562,9 @@ function hud() {
     $('timeline').style.setProperty('--at', (s.t / END) * 100 + '%');
   const milliseconds = Math.round(s.t * 1000);
   if ($('seek').valueAsNumber !== milliseconds) $('seek').value = milliseconds;
-  if (challenge) {
-    challengeScore();
-    // Keep the call visible through loading and flight. The result includes
-    // the landed trick or explains the miss and needs the full row.
-    $('rideCue').classList.toggle('hasResult', !!result);
-  }
+  if (challenge) challengeScore();
+  // The landing result already includes the trick name.
+  $('rideCue').classList.toggle('hasResult', !!result);
   const live = called !== null;
   const measurement = s.miss || !live ? feedback?.angles : '';
   show('measured', !!measurement && !study && !drawMode);
@@ -583,20 +590,23 @@ function hud() {
     } else {
       set('phase', touchDevice ? (thumbs.active() ? 'Load' : 'Two thumbs') : 'Catch challenge');
       set('tip', touchDevice
-        ? moveHint(tr) + (challenge ? '' : '. Catch one thumb on each half.')
+        ? moveHint(tr, s.nollie)
         : 'Pop with Space. Tap Space when the grip faces up.');
       if (s.free) {
         set('phase', thumbs.active() ? 'Pop and release' : 'Two thumbs');
-        set('tip', 'Scoop either way. Flick off either edge. Lift and catch the grip.');
+        set('tip', s.nollie ? 'Pop the nose and flick with your rear thumb.' :
+          'Curve the scoop either way. Flick off either edge. Lift and catch the grip.');
       }
       if (feedback && !thumbs.active()) {
         set('phase', feedback.label);
         set('tip', feedback.tip);
       } else if (lesson) {
         const guided = lesson === 'guided';
-        set('phase', guided ? '1 / 3 · Guided ollie' : lesson === 'solo' ? '2 / 3 · Your ollie' : '3 / 3 · Kickflip');
-        set('tip', guided ? 'Snap the tail and slide to the nose. Lift both thumbs. We’ll pause for the catch.' :
+        const base = s.nollie ? 'nollie' : 'ollie';
+        set('phase', guided ? '1 / 3 · Guided ' + base : lesson === 'solo' ? '2 / 3 · Your ' + base : '3 / 3 · ' + trickName('Kickflip', s.nollie));
+        set('tip', guided ? (s.nollie ? 'Snap the nose and slide to the tail.' : 'Snap the tail and slide to the nose.') + ' Lift both thumbs. We’ll pause for the catch.' :
           lesson === 'solo' ? 'Same strokes, no pause. Lift and catch as the grip lights up.' :
+          s.nollie ? 'Same nose snap. Flick your rear thumb off the heel edge.' :
           'Same tail snap. Flick your front thumb off the heel edge.');
       }
       playButton(challenge ? 'Pop' : touchDevice ? 'Watch demo' : 'Watch', 'play');
@@ -703,7 +713,7 @@ function catchNow(placement) {
   const f = s.flight;
   if (result || !placement || !f || !secureFlight(f)) return false;
   s.caughtAt = s.t;
-  landed = recognize(f);
+  landed = recognize(f, s.nollie);
   const scored = catchGrade(placement.error, 0.805 + 0.085 * f.timing);
   grade = scored.label;
   if (lesson === 'guided' && landed.idx === 4) grade = 'Guided';
@@ -755,7 +765,7 @@ function nextAttempt() {
     ? { label: result, tip: advice(), angles: feedback?.angles } : null;
   let next;
   if (challenge) {
-    next = sets.advance({ success: !failed, score, grade, result, goofy: s.goofy, rate, hint: advice() });
+    next = sets.advance({ success: !failed, score, grade, result, goofy: s.goofy, nollie: s.nollie, rate, hint: advice() });
     if (next === null) return;
   }
   reset();
@@ -767,7 +777,7 @@ function nextAttempt() {
       s.idx = 0;
     } else {
       leaveLesson();
-      say('Kickflip landed  /  Lesson complete');
+      say(trickName('Kickflip', s.nollie) + ' landed  /  Lesson complete');
     }
   } else if (note) {
     feedback = note;
@@ -888,17 +898,22 @@ function openModes() {
   show('modeMenu');
   if (session) $(session).focus({ preventScroll: true });
 }
-// Share the space between the mode switch and the tools. Move the actual
-// prompts once per mode change so only one copy can show or update.
-function placePrompts(id) {
+// Keep the full curved strokes clear of the picker on short phones. Use
+// one copy of each control and leave the Practice arrows in the footer.
+let promptMode = '';
+function placePrompts() {
   if (!touchDevice) return;
-  if (session === 'challenge') {
-    $('trickList').before($('picker'));
-    $('trick').after($('coach'));
-  }
-  if (session === 'street') $('runEnd').before($('railRide'));
+  const id = inRun ? 'street' : challenge ? 'challenge' : !study && !drawMode && !s.free ? 'guide' : '';
+  if (promptMode === id) return;
+  if (promptMode === 'guide') $('picker').prepend($('choose'));
+  if (promptMode === 'challenge') $('trickList').before($('picker'));
+  if (promptMode === 'guide' || promptMode === 'challenge') $('trick').after($('coach'));
+  if (promptMode === 'street') $('runEnd').before($('railRide'));
+  document.body.classList.toggle('guiding', id === 'guide');
+  if (id === 'guide') $('rideCue').append($('choose'), $('coach'));
   if (id === 'challenge') $('rideCue').append($('picker'), $('coach'));
   if (id === 'street') $('rideCue').append($('railRide'));
+  promptMode = id;
 }
 function chooseMode(id) {
   if (!$('load').hidden || gate.open) {
@@ -911,7 +926,7 @@ function chooseMode(id) {
     regrip = false;
     if (id === 'street') enterStreet();
     else if (session || id === 'challenge') mode(id === 'challenge');
-    placePrompts(id);
+    placePrompts();
     if (session) $(session).removeAttribute('aria-current');
     session = id;
     $(id).setAttribute('aria-current', 'true');
@@ -925,8 +940,32 @@ function chooseMode(id) {
   prevTime = 0;
   schedule();
 }
+function popSettings() {
+  press('nollie', useNollie);
+  set('learnOllie', useNollie ? 'First nollie' : 'First ollie');
+  set('popHint', $('nollie').disabled ? 'Finish the trick to switch ends.' :
+    inRun && document.body.dataset.scene === 'ride' ? 'Applies to your next pop.' :
+    useNollie ? 'Front foot pops. Rear foot flicks.' : 'Pop the nose with your front foot.');
+}
+function switchPop() {
+  useNollie = !useNollie;
+  try { localStorage.setItem(nollieKey, useNollie ? '1' : '0'); } catch {}
+  popSettings();
+  tricks.forEach((tr, i) => {
+    $('trickList').children[i + 1].firstChild.nodeValue = trickName(tr.name, useNollie);
+  });
+  if (inRun) return; // Street latches the setting during the approach.
+  s.nollie = useNollie;
+  s.traceFoot = useNollie ? 'front' : 'back';
+  clearNote();
+  if (drawMode) pencil.reset();
+  refresh();
+}
 function settings() {
   const replay = inRun && document.body.dataset.scene === 'replay';
+  show('nollie', !replay);
+  $('nollie').disabled = !inRun && called !== null;
+  popSettings();
   const locked = (challenge || called !== null) && playing;
   const speedNow = inRun ? s.line?.speed : v;
   show('rollingSpeed', speedNow > 0.02);
@@ -974,6 +1013,7 @@ for (const [id, f] of Object.entries({
   challenge: () => chooseMode('challenge'),
   changeMode: openModes,
   settings,
+  nollie: switchPop,
   menuSettings: settings,
   settingsDone: () => $('settingsPanel').close(),
   menuSound: toggleFx,
@@ -1250,7 +1290,7 @@ function trace() {
   swipe = null;
   show('paths', visible);
   if (!visible) return;
-  const name = s.idx + '-' + s.goofy;
+  const name = s.idx + '-' + s.goofy + '-' + s.nollie;
   if (lastPath !== name) {
     const d = new T.Object3D(),
       a = new T.Object3D(),
@@ -1260,11 +1300,12 @@ function trace() {
     // Trace actual points on the shoes, in the moving skater's coordinate frame.
     for (let i = 0; i <= 84; i++) {
       const t = 0.33 + i * 0.00625;
-      pose(active(), t, d, a, b, { goofy: s.goofy });
+      pose(active(), t, d, a, b, { goofy: s.goofy, nollie: s.nollie });
       const at = (foot, where) =>
         new T.Vector3(0, 0.041, where).applyQuaternion(foot.quaternion).add(foot.position).toArray();
-      front.push(at(a, active().roll === -1 ? 0.106 : -0.118));
-      back.push(at(b, -0.084));
+      const brush = active().roll === -1 ? 0.106 : -0.118;
+      front.push(at(a, s.nollie ? -0.084 : brush));
+      back.push(at(b, s.nollie ? brush : -0.084));
     }
     pathData = [front, back];
     lastPath = name;
@@ -1277,7 +1318,7 @@ function trace() {
     const u = pts[p],
       end = pts[84];
     if (s.t === 0 && !playing) {
-      const focus = i === Number(!!active().spin);
+      const focus = i === Number(!!active().spin !== s.nollie);
       if (!focus && (!active().spin || !active().roll)) continue;
       const [x, y] = pts[0],
         [tx, ty] = pts[37];
@@ -1438,7 +1479,7 @@ function progress(dt) {
     if (t < 0.411 && s.t >= 0.411) sound('snap');
     if (t < 0.477 && s.t >= 0.477 && (f ? f.input.roll : active().roll)) sound('flick');
     if (s.caughtAt == null) {
-      const times = demoContacts(active());
+        const times = demoContacts(active(), s.nollie);
       if (t < times.front && s.t >= times.front) sound('catchFront');
       if (t < times.back && s.t >= times.back) sound('catchBack');
     }
@@ -1496,7 +1537,7 @@ function studyCues() {
     if (!cues.hasAttribute('hidden')) show('studyCues', false);
     return;
   }
-  const times = replay || demoContacts(active());
+  const times = replay || demoContacts(active(), s.nollie);
   const now = replay ? s.line.clock : s.t;
   let visible = false;
   for (const foot of ['front', 'back']) {

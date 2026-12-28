@@ -1,6 +1,6 @@
 import { tricks, clamp, mix, smooth, catchReady, catchEnd, catchGrade, liveTrickRate } from './motion.js';
 import { createFlight, advanceFlight, checkFoot, releaseFoot, secureFlight, missFlight, updateImpulse } from './flight.js';
-import { recognize, missAdvice, rotationText } from './recognition.js';
+import { recognize, missAdvice, rotationText, trickName } from './recognition.js';
 const layouts = [
   [
     'First Light',
@@ -186,6 +186,9 @@ export function frameAt(tape, time) {
   // Both landing points are fixed for this trick. Give the first shoe its
   // destination before the second arrives, using the recorded plant weights.
   const result = tape.miss ?? tape.results?.[f.gate];
+  // The pop end belongs to each spot. Old tapes contain tail pops only.
+  const lastPop = result ?? tape.results?.at(-1);
+  f.nollie = !!(lastPop?.nollie || lastPop?.move?.nollie);
   const j = i + 2;
   if (from.length >= j + 7) {
     const end = r.length >= j + 7 ? r : from;
@@ -211,6 +214,7 @@ export class Line {
   constructor(id, goofy = false, cue = () => {}, touch = false, trickRate = 0.5, creative = false) {
     this.run = runs[id];
     this.goofy = goofy;
+    this.nollie = false;
     this.cue = cue;
     this.touch = touch;
     this.trickRate = trickRate;
@@ -379,6 +383,7 @@ export class Line {
       cues: this.tape.cues.slice(this.mark.c),
       results: [],
       miss: {
+        nollie: this.nollie,
         at: this.clock,
         reason: this.reason,
         time: this.popTime ?? Infinity,
@@ -449,7 +454,7 @@ export class Line {
     } else if (this.phase === 'catch') {
       if (this.flight) {
         if (!secureFlight(this.flight)) return false;
-        this.move = recognize(this.flight);
+        this.move = recognize(this.flight, this.nollie);
       } else if (!catchReady(tricks[this.idx], this.t, this.flick)) {
         this.miss = this.t > catchEnd ? 'late' : true;
         if (this.miss === true) this.caughtAt = this.t;
@@ -600,8 +605,8 @@ export class Line {
           'Missed the pop',
           this.touch
             ? tricks[this.idx].spin
-              ? 'Press both pads. Scoop the tail toward your heels as you follow the lime arrow with your front thumb.'
-              : 'Press both pads. At the marker, snap the tail back on white and move your front thumb along lime.'
+              ? 'Press both pads. Curve the white scoop toward your heels as your other thumb follows the lime arrow.'
+              : 'Press both pads. At the marker, snap the ' + (this.nollie ? 'nose forward' : 'tail back') + ' on white and follow the lime arrow.'
             : 'Press Space or click as the pop marker reaches the band.',
         );
       if (this.touch) {
@@ -631,7 +636,7 @@ export class Line {
         this.miss = 'late';
         if (this.flight) {
           missFlight(this.flight);
-          const advice = missAdvice(this.flight);
+          const advice = missAdvice(this.flight, this.nollie);
           return this.fail('Missed the catch', advice.label + ' · ' + advice.tip);
         }
         return this.fail(
@@ -645,7 +650,7 @@ export class Line {
         const move = this.move ?? preset[this.idx];
         if (this.touch && !this.creative && move.idx !== o.call) {
           const grade = this.catchGrade ? this.catchGrade.label + ' catch · ' : '';
-          return this.fail('Wrong trick', grade + move.name + ' · This spot calls for ' + tricks[o.call].name + '.');
+          return this.fail('Wrong trick', grade + move.name + ' · This spot calls for ' + trickName(tricks[o.call].name, this.nollie) + '.');
         }
         this.land(1);
         if (!o.isLong) this.bank();

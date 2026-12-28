@@ -573,7 +573,7 @@ function catchFree(l, spin, roll, offset = 0) {
   l.press({ ...grip(offset), last: 'back' });
   assert.equal(l.phase, 'lock');
   assert.equal(l.score, score, 'Wait for touchdown before scoring');
-  assert.equal(l.move.key, spin + ':' + roll);
+  assert.equal(l.move.key, (l.nollie ? 'n:' : '') + spin + ':' + roll);
 }
 function rideOut(l) {
   const gate = l.gate;
@@ -732,3 +732,22 @@ const secondScores = [-1, 1].map((firstSpin) => {
 });
 assert.ok(Math.abs(secondScores[0] - 0.8 * secondScores[1]) < 1);
 console.log('Own line repeat penalty distinguishes frontside and backside signed combinations');
+
+// A line can switch pop ends between spots. Scrubbing must preserve each
+// recorded stance and the final ride-out even after a settings change.
+{
+  const l = new Line(0, false, undefined, true, 1, true);
+  for (const nose of [true, false, true, false, true]) {
+    l.nollie = nose;
+    launchFree(l, { spin: 2, roll: 1 });
+    catchFree(l, 2, 1);
+    const result = rideOut(l);
+    assert.equal(result.move.name, nose ? 'Nollie tre flip' : 'Tre flip');
+    assert.equal(result.move.key, nose ? 'n:2:1' : '2:1');
+  }
+  advanceTo(l, () => l.state === 'result');
+  const tape = JSON.parse(JSON.stringify(l.tape));
+  for (const [i, r] of tape.results.entries())
+    assert.equal(frameAt(tape, r.apex).nollie, !(i % 2));
+  assert.equal(frameAt(tape, l.clock).nollie, true);
+}

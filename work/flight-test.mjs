@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Object3D, Vector3 } from 'three';
-import { tricks, pose, catchEnd, catchGrade, END } from './motion.js';
+import { tricks, pose, catchEnd, catchGrade, demoContacts, END } from './motion.js';
 import {
   createFlight, updateImpulse, advanceFlight, checkFoot, releaseFoot, secureFlight, missFlight,
 } from './flight.js';
@@ -156,4 +156,48 @@ for (const [spin, roll] of [[1, 0], [-1, 1], [4, -3], [-5, 6], [0.37, -0.521]]) 
     }
   }
 }
-console.log('Free rotation, repeated catches, speed, braking, signed poses and stance symmetry passed.');
+// A nose pop reverses the jobs of the shoes without reversing travel, the
+// print on the board, or which physical foot responds to a catch.
+for (const goofy of [false, true]) for (const nollie of [false, true]) {
+  const deck = new Object3D(), front = new Object3D(), back = new Object3D();
+  const pop = nollie ? front : back;
+  const sign = goofy ? -1 : 1;
+  function sample(tr, t, extra) {
+    pose(tr, t, deck, front, back, { goofy, nollie, ...extra });
+    assert.ok(front.position.x * sign < 0 && back.position.x * sign > 0);
+    return pop.position.clone();
+  }
+  for (const tr of tricks) {
+    sample(tr, 0);
+    assert.ok(Math.abs(pop.position.x) > 0.30);
+    near(new Vector3(-1, 0, 0).applyQuaternion(deck.quaternion).x, -sign);
+    sample(tr, 0.411);
+    const rise = new Vector3(-1, 0, 0).applyQuaternion(deck.quaternion).y;
+    assert.ok(nollie ? rise < -0.5 : rise > 0.5, 'Wrong end popped');
+    const contact = demoContacts(tr, nollie);
+    near(contact.front, demoContacts(tr)[nollie ? 'back' : 'front']);
+    near(contact.back, demoContacts(tr)[nollie ? 'front' : 'back']);
+    if (!tr.spin) continue;
+    // The first half moves mostly across the rail, the finish lengthwise.
+    // Check both sides of the deck and every authored scoop.
+    for (const side of [0, -1, 1]) {
+      const [a, b, c] = [0.425, 0.47, 0.538].map(t =>
+        sample(tr, t, { flight: side ? createFlight({ spin: side * tr.spin, roll: tr.roll || 0 }, t) : null }));
+      const across = (b.z - a.z) / (c.z - a.z);
+      const along = (b.x - a.x) / (c.x - a.x);
+      assert.ok((c.z - a.z) * (side || 1) > 0.12 && across - along > 0.3, tr.name + ' scoop arc');
+    }
+  }
+  const flight = createFlight({ spin: 1, roll: 1 }, 0.8);
+  const placement = { front: { x: -0.30, z: 0.07 }, back: { x: 0.29, z: -0.07 } };
+  for (const lead of [true, false]) {
+    const plants = { front: Number(lead), back: Number(!lead) };
+    sample(tricks[5], 0.8, { flight, plants, placement });
+    const shoe = lead ? front : back;
+    assert.ok(Math.abs(shoe.position.x) > 0.25);
+    const across = shoe.position.z - deck.position.z;
+    assert.ok(lead ? across > 0.05 : across < -0.02);
+    assert.ok((lead ? back : front).position.y > shoe.position.y + 0.1);
+  }
+}
+console.log('Free rotation, repeated catches, speed, braking, curved scoops and nose/tail poses passed.');

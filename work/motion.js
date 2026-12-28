@@ -435,12 +435,11 @@ export function liveTrickRate(idx, t, rate, margin, dt = 0, flick = 1) {
   return sum / steps;
 }
 
-export function demoContacts(tr) {
+export function demoContacts(tr, nollie = false) {
   const ollie = !tr.spin && !tr.roll;
-  return {
-    front: tr.path?.frontCatch ?? (tr.spin ? 0.793 : ollie ? 0.701 : 0.855),
-    back: tr.path?.rearCatch ?? (tr.spin ? 0.861 : ollie ? 0.71 : 0.812),
-  };
+  const front = tr.path?.frontCatch ?? (tr.spin ? 0.793 : ollie ? 0.701 : 0.855);
+  const back = tr.path?.rearCatch ?? (tr.spin ? 0.861 : ollie ? 0.71 : 0.812);
+  return nollie ? { front: back, back: front } : { front, back };
 }
 
 // Raise the approach, never shorten it. The normal plant still determines
@@ -503,10 +502,11 @@ export function pose(
   tr,
   t,
   deck,
-  front,
-  back,
+  frontFoot,
+  backFoot,
   {
     goofy = false,
+    nollie = false,
     push = 0,
     miss = false,
     settle = 0,
@@ -517,6 +517,11 @@ export function pose(
     flight: live = null,
   } = {},
 ) {
+  // Author the motion with the pop at +X. In a nollie the leading shoe
+  // takes the pop and the trailing shoe slides. Reflect this frame at the
+  // end, leaving the travel direction and physical foot identities intact.
+  const front = nollie ? backFoot : frontFoot;
+  const back = nollie ? frontFoot : backFoot;
   const sh = live?.input.spin ?? (tr.spin || 0),
     flip = live?.input.roll ?? (tr.roll || 0),
     path = live ? livePath(tr, sh, flip) : tr.path,
@@ -615,18 +620,20 @@ export function pose(
   const heelRise = smooth(t, 0.283, 0.413);
   // After a half turn the opposite pocket supports the next setup. Solve
   // both ends in the same way here and at the end of the reset step.
-  const eitherPocket = !!path || sh === 1;
+  const eitherPocket = nollie || !!path || sh === 1;
   // The kicking leg stays over the toe as the tail pivots beneath it. Keep
   // most of the rail's change in angle out of the ankle joint.
   plant(back, bx, bz, -0.127, -0.344 + 0.9 * pitch, -0.108 - 0.32 * heelRise, live ? tmp3 : deck, eitherPocket);
   const sweep = smooth(t, 0.375, 0.538),
     scoop = path?.scoop ?? (sh ? (isTre ? 0.265 : 0.208) : 0);
   const rearReturn = smooth(t, double ? 0.59 : 0.552, double ? 0.785 : sh ? 0.843 : 0.746);
-  // Pull the tail toward the heels, then wrap the back foot toward the nose.
-  // Delaying the X travel gives the varial and full shove a curved follow-through.
+  // Quadratic arc through the outside pocket. The scoop starts across the
+  // board and curls lengthwise as the knee rises. Signed spin chooses the
+  // edge and a straight pop keeps its existing path.
   const sweepX = path?.sweepX ?? (isTre ? 0.107 : sh ? 0.159 : 0.255);
-  const rX = mix(path?.tailX ?? 0.322, sweepX, flatSpin || varial ? sweep * sweep : sweep);
-  let rZ = mix(bz, bz + scoop, sweep);
+  const bend = sweep * (1 - sweep) * clamp(Math.abs(sh));
+  const rX = mix(path?.tailX ?? 0.322, sweepX, sweep - bend);
+  const rZ = bz + scoop * (sweep + bend);
   // As the tail rebounds, draw the rear knee upward before the spinning
   // edge can catch the outside of the shoe.
   let bY =
@@ -670,11 +677,12 @@ export function pose(
     const aim = placement && plants ? (live ? 1 : ollie ? smooth(t, 0.63, 0.68) : smooth(t + shift, 0.738, 0.795)) : 0;
     function catchFoot(obj, point, pressure, x, z, yaw, toe) {
       const amount = point ? aim * clamp(pressure) : 0;
-      if (!amount || (point.x === Math.sign(x) * axle && point.z === 0)) {
+      const along = amount ? (nollie ? -point.x : point.x) : 0;
+      if (!amount || (along === Math.sign(x) * axle && point.z === 0)) {
         return plant(obj, x, z, yaw, 0, toe, tmp3);
       }
       const side = Math.sign(x);
-      const delta = clamp(side * point.x, 0, 0.4075) - axle;
+      const delta = clamp(side * along, 0, 0.4075) - axle;
       const reach = (0.92 * delta) / (1 + Math.abs(delta) * (delta < 0 ? 4.2 : 2.4));
       const across = 0.69 * clamp(point.z, -0.105, 0.105) * amount;
       x += side * reach * amount;
@@ -684,8 +692,10 @@ export function pose(
       toe += 0.1 * Math.abs(bank) - 0.58 * across;
       return plant(obj, x, z + across, yaw, bank, toe, tmp3, true);
     }
-    catchFoot(tmp, placement?.front, plants?.front, -0.183, 0.016, 0.122, -0.025);
-    catchFoot(tmp2, placement?.back, plants?.back, 0.181, 0.013, -0.086, -0.03);
+    const frontPress = nollie ? plants?.back : plants?.front;
+    const backPress = nollie ? plants?.front : plants?.back;
+    catchFoot(tmp, nollie ? placement?.back : placement?.front, frontPress, -0.183, 0.016, 0.122, -0.025);
+    catchFoot(tmp2, nollie ? placement?.front : placement?.back, backPress, 0.181, 0.013, -0.086, -0.03);
     if (live) {
       // Keep the board visible on each unclaimed turn. First pressure
       // follows the grip and the other shoe stays clear until it lands.
@@ -693,7 +703,7 @@ export function pose(
       const close = live.caught && Number.isFinite(at) ? smooth(t - at, 0, 0.066) : 0;
       const reach = smooth(t, 0.556, 0.724);
       for (const [shoe, target, side, weight] of [
-        [front, tmp, -1, plants?.front], [back, tmp2, 1, plants?.back],
+        [front, tmp, -1, frontPress], [back, tmp2, 1, backPress],
       ]) {
         const press = Math.max(close, clamp(weight || 0));
         shoe.position.x += side * 0.055 * reach;
@@ -714,8 +724,8 @@ export function pose(
       blend(back, tmp2, mix(b, 1, close));
       if (plants) {
         const reach = ollie ? smooth(t, 0.579, 0.67) : smooth(t, 0.651, 0.756);
-        thumbPlant(front, tmp, -1, plants.front, reach);
-        thumbPlant(back, tmp2, 1, plants.back, reach);
+        thumbPlant(front, tmp, -1, frontPress, reach);
+        thumbPlant(back, tmp2, 1, backPress, reach);
       } else if (interactive) {
         // Infinity holds the pose until input. A failed attempt steps away
         // from exactly the waiting pose at the instant of the decision.
@@ -744,8 +754,11 @@ export function pose(
       carry = smooth(push, 0.245, 0.744);
     plant(tmp, -0.165, 0.011, 1.22, 0, 0, deck);
     const turnIn = smooth(push, 0, 0.255) * (1 - smooth(push, 0.78, 1));
-    blend(front, tmp, turnIn);
-    front.position.y += 0.002 * Math.sin(Math.PI * turnIn);
+    // A push always keeps the actual front foot on the grip.
+    if (nollie) mirror(tmp);
+    blend(frontFoot, tmp, turnIn);
+    // The shoe has farther to lift off the curved nose before pivoting.
+    frontFoot.position.y += (nollie ? 0.012 : 0.002) * Math.sin(Math.PI * turnIn);
     float(
       tmp2,
       mix(-0.28, 0.453, carry),
@@ -755,7 +768,8 @@ export function pose(
       0,
       -0.28 * carry,
     );
-    blend(back, tmp2, smooth(push, 0.08, 0.277) * (1 - smooth(push, 0.696, 0.933)));
+    if (nollie) mirror(tmp2);
+    blend(backFoot, tmp2, smooth(push, 0.08, 0.277) * (1 - smooth(push, 0.696, 0.933)));
   }
   if (settle > 0) {
     // Lift, shift and replace one foot at a time between repetitions.
@@ -782,12 +796,14 @@ export function pose(
     impact = smooth(t, 0.92, 1.03) * (1 - smooth(t, 1.038, END));
   let hipY =
     0.958 - 0.245 * dip + 0.267 * arc - 0.173 * impact - (push ? 0.087 * Math.sin(push * Math.PI) : 0);
-  let lean =
-    0.029 - 0.04 * pop + 0.04 * smooth(t, 0.958, END) - (push ? 0.127 * Math.sin(push * Math.PI) : 0);
-  if (goofy) {
+  let lean = (nollie ? -1 : 1) * (0.029 - 0.04 * pop + 0.04 * smooth(t, 0.958, END))
+    - (push ? 0.127 * Math.sin(push * Math.PI) : 0);
+  if (goofy !== nollie) {
     mirror(front);
     mirror(back);
     mirror(deck);
+  }
+  if (goofy) {
     deck.quaternion.multiply(turn(Y, Math.PI));
     lean = -lean;
   }

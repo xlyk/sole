@@ -13,6 +13,9 @@ const fresh = () => challengeBook(count, storage, () => 0.4);
 const make = (score, grade = 'Clean') => ({ success: true, score, grade, goofy: true, rate: 0.5 });
 const miss = (score) => ({ ...make(score), success: false, result: 'Wrong trick' });
 const day = new Date('2026-12-27T00:00:00.000Z');
+const mixed = resultText({ order: [4, 0, 2], score: 900, landed: 3,
+  rows: [true, false, true].map(nollie => ({ ...make(300), nollie })) }, tricks);
+assert.match(mixed, /Nollie → Kickflip → Nollie tre flip/);
 
 // A requested opener is respected. New sets avoid both the last trick skated
 // and the previous opener. A five-trick set never contains duplicates.

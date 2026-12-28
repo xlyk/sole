@@ -224,7 +224,10 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
 }
 #settingsPanel #soundSettings { padding: 0; margin-top: 6px; }
 #settingsPanel #rollingSpeed { font-size: 12px; color: #d3d6dd; }
-#playbackSettings { display: grid; gap: 20px; }
+#playbackSettings { display: grid; align-content: start; gap: 14px; }
+#settingsPanel #nollie { min-height: 44px; }
+#nollie[aria-pressed=true] > span { color: var(--lime); }
+#nollie:disabled .slider { opacity: .5; }
 #rates, #fpsLimit {
   display: grid; grid-template-columns: repeat(4,1fr); gap: 4px;
   margin-top: 10px; padding: 4px; background:#090d0f80; border-radius: 14px;
@@ -308,10 +311,16 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
   #modeChoices button { --arrow: 6.2vw; }
   .serial { font-size: 5.3vw; }
 }
+@media (max-height: 410px) {
+  #playbackSettings { gap: 7px; }
+  #rates, #fpsLimit, #settingsPanel p { margin-top: 5px; }
+}
+@media (max-height: 365px) {
+  #settingsPanel #fpsHint, #settingsPanel #rateHint { display: none; }
+}
 @media (max-height: 345px) {
   #settingsPanel[open] { padding: 9px 15px; gap: 5px 15px; }
-  #playbackSettings { gap: 10px; }
-  #rates, #fpsLimit, #settingsPanel p { margin-top: 5px; }
+  #playbackSettings { gap: 5px; }
   #settingsPanel .option, #settingsPanel #studySettings .option { min-height: 45px; }
   #settingsPanel p, .option small { font-size: 11px; }
 }
@@ -541,20 +550,33 @@ body:not(.live):not(.challenge) #choose::after {
 }
 
 /* Above the swipe area, the available width comes from the header itself.
-   The cue is read-only, including the disabled Challenge trick picker. */
+   Only the name in guided Practice accepts taps. */
 #rideCue { display: none; }
-.touch:is(.challenge, .inRun[data-scene="ride"]) #hud header {
+.touch.drawing #trackInstructions {
+  max-width: calc(50vw - var(--pad));
+}
+@media (max-width: 810px) {
+  .touch.drawing #trackInstructions {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 7px 9px;
+  }
+  .touch.drawing #trackInstructions > div { flex-basis: 100%; }
+  .touch.drawing #tracePrompt { max-width: none; }
+}
+.touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #hud header {
   gap: clamp(8px, 1.5vw, 24px);
   top: max(8px, 2vh, env(safe-area-inset-top));
   height: auto;
   align-items: flex-start;
 }
-.touch:is(.challenge, .inRun[data-scene="ride"]) #hud header > :is(#changeMode, .tools) {
+.touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #hud header > :is(#changeMode, .tools) {
   flex-shrink: 0;
   margin-top: 4px;
 }
-.touch:is(.challenge, .inRun[data-scene="ride"]) #brand { align-self: center; }
-.touch:is(.challenge, .inRun[data-scene="ride"]) #rideCue {
+.touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #brand { align-self: center; }
+.touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #rideCue {
   display: grid;
   flex: 1;
   min-width: 0;
@@ -570,6 +592,20 @@ body:not(.live):not(.challenge) #choose::after {
   pointer-events: none;
 }
 #hud #rideCue #choose { pointer-events: none; }
+.touch.guiding:not(.live) #hud #rideCue #choose {
+  pointer-events: auto;
+  justify-self: start;
+  max-width: none;
+}
+.touch.guiding:not(.live) #hud.hasGuide .transport {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+@media (max-height: 345px) {
+  .touch.guiding #hud.hasGuide footer { bottom: max(6px, env(safe-area-inset-bottom)); }
+  .touch.guiding #hud.hasGuide #play { min-width: 0; height: 38px; padding-inline: 9px; }
+}
 #rideCue :is(#coach, #railRide, #trickCall, #timing, #actionPad) { display: contents; }
 #rideCue :is(#hit, #balKeys, #switchMove) { display: none; }
 #rideCue #picker { margin: 0; }
@@ -613,27 +649,27 @@ body:not(.live):not(.challenge) #choose::after {
 #rideCue #gauge i { height: 14px; width: 4px; }
 #rideCue #gauge b { height: 5px; }
 #rideCue:has(#hit.hot) #runHint { color: var(--lime); }
-.touch.challenge #rideCue.hasResult #picker { display: none; }
-.touch.challenge #rideCue.hasResult #coach .micro {
+.touch.challenge #rideCue.hasResult #picker, .touch.guiding #rideCue.hasResult #choose { display: none; }
+.touch:is(.challenge,.guiding) #rideCue.hasResult #coach .micro {
   grid-column: 1 / -1; color: var(--lime); justify-content: flex-start; text-align: left;
 }
 .touch.challenge #impact { top: max(28%, 115px); }
 .touch.inRun #award { top: max(24%, 84px); }
 @media (max-width: 970px) {
-  .touch:is(.challenge, .inRun[data-scene="ride"]) #brand { display: none; }
+  .touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #brand { display: none; }
 }
 @media (max-width: 710px) {
-  .touch:is(.challenge, .inRun[data-scene="ride"]) #changeMode { padding: 0; width: 40px; }
-  .touch:is(.challenge, .inRun[data-scene="ride"]) #changeMode span,
-  .touch:is(.challenge, .inRun[data-scene="ride"]) #changeMode::after { display: none; }
-  .touch:is(.challenge, .inRun[data-scene="ride"]) #hud #rideCue { padding: 6px 10px 8px; gap: 3px 6px; }
+  .touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #changeMode { padding: 0; width: 40px; }
+  .touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #changeMode span,
+  .touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #changeMode::after { display: none; }
+  .touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #hud #rideCue { padding: 6px 10px 8px; gap: 3px 6px; }
   #rideCue :is(#tip, #runHint) { font-size: 13px; }
 }
 @media (max-height: 345px) {
-  .touch:is(.challenge, .inRun[data-scene="ride"]) #hud header {
+  .touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #hud header {
     top: max(4px, env(safe-area-inset-top));
   }
-  .touch:is(.challenge, .inRun[data-scene="ride"]) #hud #rideCue {
+  .touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #hud #rideCue {
     padding: 4px 10px 6px; row-gap: 2px;
   }
   #hud #rideCue :is(#choose, #lineTrick) { font-size: 17px; }
