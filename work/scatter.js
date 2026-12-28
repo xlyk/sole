@@ -16,50 +16,63 @@ function leafMap(r) {
     p = d.data;
   for (let j = 0; j < 384; j++)
     for (let i = 0; i < 384; i++) {
-      const n =
-        (r() + r() - 1) * 0.25 +
-        sin(i * 0.028 + j * 0.089) * sin(i * 0.047 - j * 0.084) * 0.17 +
-        cos(i * 0.14 - j * 0.174) * 0.058;
+      const mottling = sin(i * 0.028 + j * 0.089) * sin(i * 0.047 - j * 0.084);
+      const n = (r() + r() - 1) * 0.52 + mottling * 0.26 +
+        cos(i * 0.14 - j * 0.174 + 3 * mottling) * 0.14;
       const fall = Math.min(1, Math.hypot(i - 192, j - 205) / 202);
       const k = (i + j * 384) * 4;
-      p[k] = 235 + 53 * n - 67 * fall ** 2;
-      p[k + 1] = 205 + 75 * n - 94 * fall ** 2;
-      p[k + 2] = 157 + 100 * n - 83 * fall ** 2;
+      p[k] = 216 + 78 * n - 60 * fall ** 2;
+      p[k + 1] = 203 + 109 * n - 93 * fall ** 2;
+      p[k + 2] = 168 + 93 * n - 86 * fall ** 2;
     }
   g.putImageData(d, 0, 0);
-  function line(x, y, X, Y, w) {
-    g.strokeStyle = '#4a1e06a1';
-    g.lineWidth = w + 2;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.lineTo(X, Y);
-    g.stroke();
-    g.strokeStyle = '#fff2c4aa';
+  // Branch relative to each vein, keeping the forks inside its lobe.
+  // A separate seed preserves the placement of other debris on the pier.
+  const fork = rng(7301);
+  function vein(x, y, X, Y, w, bend = 0) {
+    g.strokeStyle = '#53220db3';
+    g.lineWidth = w + 1.8;
+    const path = new Path2D();
+    path.moveTo(x, y);
+    path.quadraticCurveTo((x + X) / 2 - bend * (Y - y), (y + Y) / 2 + bend * (X - x), X, Y);
+    g.stroke(path);
+    g.strokeStyle = '#fff0addb';
+    g.translate(-0.65, -0.7);
     g.lineWidth = w;
-    g.stroke();
+    g.stroke(path);
+    g.resetTransform();
   }
   for (const [x, y] of [
     [192, 0],
-    [51, 54],
-    [5, 153],
-    [77, 323],
-    [329, 325],
-    [381, 162],
-    [337, 51],
+    [10, 76], [374, 76],
+    [1, 274], [383, 274],
   ]) {
-    for (let i = 0; i < 23; i++) {
-      let f = (i + 2) / 25;
-      const tx = 192 + (x - 192) * f,
-        ty = 303 + (y - 303) * f;
-      line(tx, ty, tx + (i % 2 ? 1 : -1) * 37 * (1.37 - f), ty - 37 * (1 - f), 0.81);
+    const dx = x - 192, dy = y - 295;
+    for (let i = 0; i < 15; i++) {
+      const f = 0.16 + (i + fork() * 0.65) * 0.05;
+      const tx = 192 + dx * f, ty = 295 + dy * f;
+      const length = (0.11 + fork() * 0.08) * (1.17 - f * f);
+      const side = (i % 2 ? -1 : 1) * (0.65 + fork() * 0.54);
+      vein(tx, ty, tx + (dx - dy * side) * length, ty + (dy + dx * side) * length,
+        1.3 - 0.8 * f, 0.14 * side);
     }
-    line(192, 303, x, y, 1.65);
+    vein(192, 295, x, y, 2.5);
   }
-  line(192, 384, 192, 303, 7);
+  vein(192, 384, 192, 295, 7);
+  // Dry margins follow the serrations, even on the shaded side.
+  g.beginPath();
+  for (const [a, b] of outline()) g.lineTo((0.5 + a) * 384, b * 384);
+  g.closePath();
+  g.lineJoin = 'round';
+  g.strokeStyle = '#53200848';
+  g.lineWidth = 24;
+  g.stroke();
+  g.lineWidth = 6;
+  g.stroke();
   for (let j = 0; j < 240; j++) {
     g.fillStyle = r() < 0.23 ? '#402212d9' : '#79351591';
     g.beginPath();
-    g.arc(r() * 384, r() * 384, 0.45 + r() ** 5 * 9, 0, PI * 2);
+    g.arc(r() * 384, r() * 384, 0.65 + r() ** 4 * 6, 0, PI * 2);
     g.fill();
   }
   const t = new T.CanvasTexture(c);
@@ -103,7 +116,6 @@ function outline() {
 export function scatter(scene) {
   const r = rng(14153212),
     leaves = [],
-    mulch = [],
     points = outline();
   const tint = [
     0x8c4616, 0xe09524, 0xba530b, 0xac3610, 0x8a5e1c, 0x9d6512, 0xdf5e09, 0xc88428, 0x6d4529, 0x955e12,
@@ -118,23 +130,25 @@ export function scatter(scene) {
       pos = [],
       colors = [],
       index = [];
-    function vert(a, b) {
-      const scale = Math.abs(a) * 2;
-      let height =
-        (0.035 +
-          0.046 * sin(9 * b + variant * 2) ** 2 +
-          0.123 * scale * scale +
-          0.081 * sin(6.2 * a + 2.7 * b) ** 2 +
-          twist * a) *
-        size;
+    function vert(a, b, uBase) {
+      // The mesh spans the inner notches. Keep those close to the slab so
+      // the midrib rests on it, and let just the lobes and stem curl up.
+      const edge = Math.max(0, Math.abs(a) - 0.225) / 0.30;
+      const tip = Math.max(0, 1 - b / 0.29);
+      const stem = Math.max(0, (b - 0.79) / 0.21);
+      const fold = sin(7 * b + 5 * a + spin + variant * 2) ** 2;
+      const height = 0.00045 + size * (
+        0.008 * fold + edge ** 2 * (0.069 + twist * a + 0.034 * fold) +
+        tip ** 2 * (0.049 + 0.044 * fold) + stem ** 2 * 0.042
+      );
       const u = a * sx,
         v = (b - 0.52) * sy;
       pos.push(
         x + u * cos(spin) + v * sin(spin),
-        Math.max(0.0009, height),
+        height,
         z - u * sin(spin) + v * cos(spin),
       );
-      uv.push(0.5 + a, 1 - b);
+      uv.push(0.5 + uBase, 1 - b);
       colors.push(
         ...tone
           .clone()
@@ -143,8 +157,10 @@ export function scatter(scene) {
       );
     }
     const tris = T.ShapeUtils.triangulateShape(edges, []);
-    for (const e of edges) vert(e.x, e.y);
-    for (const t of tris) index.push(...t);
+    edges.forEach((e, i) => vert(e.x, e.y, points[i][0]));
+    // Triangulation in XY faces down when mapped to XZ. Face the normals
+    // up so the shadow bias moves samples away from the leaf surface.
+    for (const [a, b, c] of tris) index.push(a, c, b);
     const geo = new T.BufferGeometry();
     geo.setIndex(index);
     geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
