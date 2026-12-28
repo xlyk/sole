@@ -173,16 +173,12 @@
   #fivePanel dl { line-height: 1.47; }
   #readout #setOpener { margin-top: 4px; font-size: 11px; }
 }
-/* At this width the brand is hidden. Use the free header space so the
-   fisheye tail, its cue and the entire stroke stay clear of buttons. */
-@media (max-width: 618px) and (max-height: 365px) {
-  #readout #setOpener {
-    position: fixed;
-    left: calc(max(var(--pad), env(safe-area-inset-left)) + 144px);
-    top: max(16px, env(safe-area-inset-top));
-    margin: 0;
-  }
+/* Put the set button below the mode switch, above the fisheye sweep. */
+@media (max-width: 618px), (max-height: 345px) {
+  #readout { display: flex; flex-direction: column; align-items: start; top: max(59px, calc(env(safe-area-inset-top) + 49px)); }
+  #readout #setOpener { order: -1; margin: 0 0 6px; }
   #readout .micro { font-size: 10px; letter-spacing: .1em; }
+  #readout #streak { display: none; }
   #chain { gap: 3px; }
   #chain i { width: 2.2vw; }
 }

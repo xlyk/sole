@@ -583,6 +583,62 @@ function rideOut(l) {
   assert.equal(l.flight, null);
   return l.tape.results[gate];
 }
+
+// Pop late into a short run-up, then early on the next spot. The hands
+// must have time to load before the marker enters the displayed band.
+for (const run of runs) {
+  const oldLimit = [0.157, 0.121, 0.091][run.i];
+  assert.ok(run.pop > oldLimit * 1.3);
+  for (const sign of [-1, 1]) {
+    const l = new Line(run.i, sign < 0, undefined, true, 1);
+    for (const [gate, spot] of run.route.entries()) {
+      advanceTo(l, () => l.look < 0.15);
+      const setup = l.clock;
+      advanceTo(l, () => l.meter().active);
+      assert.ok(l.clock - setup >= 0.65, run.name + ' ' + spot.kind + ' setup');
+      const side = gate % 2 ? -sign : sign;
+      advanceTo(l, () => l.meter().amt >= side * 0.9);
+      const m = l.meter();
+      assert.ok(side * m.dt > oldLimit && Math.abs(m.progress - m.center) <= m.width);
+      const { spin = 0, roll = 0 } = tricks[spot.call];
+      l.load(1.4);
+      l.press({ spin, roll });
+      assert.equal(l.phase, 'catch', l.reason);
+      catchFree(l, spin, roll);
+      const result = rideOut(l);
+      assert.equal(result.pop, Math.round(m.dt * run.speed * 100));
+    }
+    const miss = new Line(run.i, false, undefined, true);
+    miss.d = miss.obstacle.takeoff + sign * (run.pop + 0.001) * run.speed;
+    assert.equal(miss.meter().active, false);
+    miss.press({ spin: 0, roll: 0 });
+    assert.equal(miss.reason, sign < 0 ? 'Early pop' : 'Late pop');
+  }
+}
+
+// A real kickflip still lights up at the same grip angle. Touch it just
+// after the previous window closed and stagger the feet by more than the
+// original first-foot hold. Both allowances work at every cap and speed.
+for (const run of runs) for (const hz of [30, 60, 120]) for (const rate of [0.1, 0.25, 0.5, 1]) {
+  const l = new Line(run.i, false, undefined, true, rate, true);
+  launchFree(l, { spin: 0, roll: 1 });
+  const { from, to } = l.flight.passes[0];
+  while (l.t < from && l.state === 'ride') {
+    assert.equal(l.flight.ready, false);
+    l.advance(1 / hz);
+  }
+  assert.ok(l.flight.ready && l.t < from + rate / hz);
+  const previous = (to - from) / rate + run.catchMargin;
+  for (let i = 0; i < Math.ceil((previous + 0.01) * hz); i++) l.advance(1 / hz);
+  assert.ok(l.flight.ready && l.plant('back'));
+  for (let i = 0; i < Math.ceil((0.1 / rate + 0.025) * hz); i++) l.advance(1 / hz);
+  assert.ok(l.flight.ready && l.flight.checked);
+  l.press({ ...grip(1), last: 'front' });
+  assert.equal(l.phase, 'lock');
+  assert.equal(rideOut(l).rating, 'Sketchy');
+}
+console.log('Street pop edges and staggered free catches passed at all caps and speeds');
+
 for (const run of runs) for (const goofy of [false, true]) for (const rate of [0.1, 0.5, 1]) {
   const l = new Line(run.i, goofy, undefined, true, rate);
   for (const spot of run.route) {

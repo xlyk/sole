@@ -5,7 +5,7 @@ import { clamp, smooth, mix, END, catchEnd, pitchAt } from './motion.js';
 
 const snap = 0.411, brush = 0.462, released = 0.54, wheels = 0.96;
 const spinTolerance = 15 / 180, rollTolerance = 28 / 360;
-const tick = 1 / 120, checkLength = 0.1;
+const tick = 1 / 120;
 const yawClear = 0.56, ollieClear = 0.67;
 
 // Integrate the two angular impulses. The tail starts first. As the front
@@ -63,12 +63,12 @@ function openings({ spin, roll }) {
   return windows;
 }
 
-export function createFlight(input, t = 0) {
+export function createFlight(input, t = 0, secondThumbMargin = 0) {
   const f = {
     input: { spin: input.spin, roll: input.roll },
     t, spin: 0, roll: 0, pitch: 0, ready: false, hadPass: false, checked: false,
     caught: false, missed: false, timing: 0, caughtSpin: 0, caughtRoll: 0,
-    passes: openings(input), pass: 0, brake: 0,
+    passes: openings(input), pass: 0, brake: 0, secondThumbMargin,
   };
   sample(f);
   return f;
@@ -166,9 +166,10 @@ function step(f, dt, rate, margin, approach) {
   const p = f.passes[f.pass];
   if (f.caught || f.missed || !p || t + delta < p.from) return t + delta;
   if (t < p.from) delta -= p.from - t;
+  // The first shoe checks rotation for 100 ms of trick time. Street adds
+  // a fixed real-time allowance, shared across repeated taps on this pass.
+  const checkLength = 0.1 + f.secondThumbMargin * rate;
   if (f.checked && f.brake < checkLength) {
-    // The first shoe checks the rotation without completing it. Spend
-    // at most 100 ms (at 1x) per pass so repeated taps cannot freeze it.
     const assist = Math.min(delta, checkLength - f.brake);
     const resistance = Math.min(0.12, 0.5 * (p.to - t) / (checkLength - f.brake));
     delta -= assist * (1 - resistance);

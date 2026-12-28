@@ -539,3 +539,104 @@ body:not(.live):not(.challenge) #choose::after {
     font-size: 13px;
   }
 }
+
+/* Above the swipe area, the available width comes from the header itself.
+   The cue is read-only, including the disabled Challenge trick picker. */
+#rideCue { display: none; }
+.touch:is(.challenge, .inRun[data-scene="ride"]) #hud header {
+  gap: clamp(8px, 1.5vw, 24px);
+  top: max(8px, 2vh, env(safe-area-inset-top));
+  height: auto;
+  align-items: flex-start;
+}
+.touch:is(.challenge, .inRun[data-scene="ride"]) #hud header > :is(#changeMode, .tools) {
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+.touch:is(.challenge, .inRun[data-scene="ride"]) #brand { align-self: center; }
+.touch:is(.challenge, .inRun[data-scene="ride"]) #rideCue {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  max-width: 590px;
+  margin-inline: auto;
+  align-items: center;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  padding: 7px 14px 9px;
+  background: #0b0f13db;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px #ffffff29, 0 3px 12px #0002;
+  pointer-events: none;
+}
+#hud #rideCue #choose { pointer-events: none; }
+#rideCue :is(#coach, #railRide, #trickCall, #timing, #actionPad) { display: contents; }
+#rideCue :is(#hit, #balKeys, #switchMove) { display: none; }
+#rideCue #picker { margin: 0; }
+#hud #rideCue :is(#choose, #lineTrick) {
+  grid-area: 1 / 1;
+  font: italic 900 clamp(19px, 2.6vw, 28px)/1 Barlow, sans-serif;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  color: var(--lime);
+  margin: 0;
+  padding: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+#hud #rideCue #lineTrick.longMove { font-size: clamp(16px, 2vw, 22px); }
+#rideCue :is(.micro, #objective) {
+  grid-area: 1 / 2;
+  margin: 0;
+  color: #e1e5ea;
+  font-size: clamp(10px, 1.25vw, 13px);
+  letter-spacing: .065em;
+  text-align: right;
+}
+#rideCue #coach .micro::before { display: none; }
+#rideCue #tip, #rideCue .row, #rideCue #measured, #rideCue #gauge {
+  grid-column: 1 / -1;
+}
+#rideCue :is(#tip, #runHint) {
+  text-align: left;
+  font-size: clamp(14px, 1.82vw, 20px);
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  font-weight: 720;
+  text-wrap: pretty;
+}
+#rideCue .row { display: flex; align-items: center; gap: 6px; }
+#rideCue #measure { flex: none; font-size: clamp(11px, 1.4vw, 15px); }
+#rideCue #measured { text-align: left; margin: 0; }
+#rideCue #gauge { height: 5px; margin: 5px 2px 2px; background: #ffffff38; }
+#rideCue #gauge i { height: 14px; width: 4px; }
+#rideCue #gauge b { height: 5px; }
+#rideCue:has(#hit.hot) #runHint { color: var(--lime); }
+.touch.challenge #rideCue.hasResult #picker { display: none; }
+.touch.challenge #rideCue.hasResult #coach .micro {
+  grid-column: 1 / -1; color: var(--lime); justify-content: flex-start; text-align: left;
+}
+.touch.challenge #impact { top: max(28%, 115px); }
+.touch.inRun #award { top: max(24%, 84px); }
+@media (max-width: 970px) {
+  .touch:is(.challenge, .inRun[data-scene="ride"]) #brand { display: none; }
+}
+@media (max-width: 710px) {
+  .touch:is(.challenge, .inRun[data-scene="ride"]) #changeMode { padding: 0; width: 40px; }
+  .touch:is(.challenge, .inRun[data-scene="ride"]) #changeMode span,
+  .touch:is(.challenge, .inRun[data-scene="ride"]) #changeMode::after { display: none; }
+  .touch:is(.challenge, .inRun[data-scene="ride"]) #hud #rideCue { padding: 6px 10px 8px; gap: 3px 6px; }
+  #rideCue :is(#tip, #runHint) { font-size: 13px; }
+}
+@media (max-height: 345px) {
+  .touch:is(.challenge, .inRun[data-scene="ride"]) #hud header {
+    top: max(4px, env(safe-area-inset-top));
+  }
+  .touch:is(.challenge, .inRun[data-scene="ride"]) #hud #rideCue {
+    padding: 4px 10px 6px; row-gap: 2px;
+  }
+  #hud #rideCue :is(#choose, #lineTrick) { font-size: 17px; }
+  #rideCue #gauge { height: 4px; margin: 3px 2px 0; }
+  #rideCue #gauge i { height: 11px; }
+}

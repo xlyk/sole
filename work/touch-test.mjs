@@ -260,7 +260,11 @@ async function check(width, height, nativeStance) {
     await move(...pair(p.snap, p.front, first));
     await frame();
     if (shots) await page.waitForTimeout(125);
-    const loaded = (await state()).ms;
+    const loading = await state();
+    const loaded = loading.ms;
+    if (loading.mode === 'challenge') {
+      assert.ok(await page.locator('#rideCue #name').isVisible(), 'Trick call lost on first touch');
+    }
     assert.ok(
       loaded > (shots ? 345 : 226) && loaded <= 362,
       'Rear snap should rock the deck without taking off: ' + loaded,
@@ -272,6 +276,9 @@ async function check(width, height, nativeStance) {
     const current = await state();
     assert.equal(current.fingers, 2, 'Expected a launch before either finger lifted');
     assert.equal(current.name, name);
+    if (current.mode === 'challenge') {
+      assert.ok(await page.locator('#rideCue #name').isVisible(), 'Trick call lost during flight');
+    }
     assert.doesNotMatch(current.phase, /Perfect|Clean|Solid|Sketchy|Too early|Too late/i);
     if (!hold) await up();
     if (shots) {

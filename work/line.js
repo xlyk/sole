@@ -50,7 +50,9 @@ export const runs = layouts.map(([name, skill, speed, sky, kinds, zs, calls], i)
   speed,
   sky,
   i,
-  pop: [0.157, 0.121, 0.091][i],
+  // Approach seconds on either side of takeoff. The HUD, input and
+  // obstacle correction all use the same band.
+  pop: [0.21, 0.17, 0.13][i],
   catchPrecision: [0.087, 0.069, 0.052][i],
   catchMargin: [0.16, 0.13, 0.1][i],
   route: kinds.map((kind, j) => {
@@ -90,6 +92,10 @@ function grade(error, caught) {
 const preset = tricks.map(tr => recognize({ caught: true, caughtSpin: tr.spin || 0, caughtRoll: tr.roll || 0 }));
 // Start loading one edge just before contact and finish as the knees bend.
 const weightTransfer = (t) => smooth(t, 0.895, 1.018);
+// A freely spinning deck can pass through grip-up much faster than a
+// preset. Extend only those aligned passes, never the wait for the first.
+const freeCatchMargin = 0.09;
+const secondThumbMargin = 0.08;
 const regripTime = 0.38;
 
 function thumbSteer(control) {
@@ -425,7 +431,7 @@ export class Line {
         );
       // The call guides foot setup. Only the motion stopped by both feet
       // decides what was performed, including an earlier pass on a double.
-      if (free) this.flight = createFlight(input, this.t);
+      if (free) this.flight = createFlight(input, this.t, secondThumbMargin);
       else if (input !== undefined) this.idx = input;
       this.flick = flick;
       this.popError = amt;
@@ -531,8 +537,13 @@ export class Line {
       scale =
         mix(1, [0.43, 0.5, 0.58][run.i], 1 - smooth(left, 0.19, 0.51)) *
         mix(0.48, 1, smooth(this.clock - this.mark.clock, 0.06, 0.58));
-      // Preserve setup time on the shortest approach after a grind.
-      if (this.touch) scale = Math.min(scale, (o.takeoff - this.mark.d) / (this.speed * 1.92));
+      if (this.touch) {
+        scale = Math.min(scale, (o.takeoff - this.mark.d) / (this.speed * 1.92));
+        // On tightly spaced spots, reserve the glance down and time to
+        // load both feet before the wider band reaches the marker.
+        const setupLeft = 1.18 - (this.clock - this.mark.clock);
+        if (setupLeft > 0 && left > run.pop) scale = Math.min(scale, (left - run.pop) / setupLeft);
+      }
     } else if (['catch', 'lock'].includes(this.phase)) {
       if (this.touch) {
         scale =
@@ -554,7 +565,9 @@ export class Line {
       }
       // Blend the rolling approach into the snap and the caught board
       // back into the line. Balance and regrip stay on the real clock.
-      const speedBlend = speedPhase === 'catch' ? 0.19 : 0.1;
+      // A longer grip window can slow the board substantially. Ease back
+      // to the selected pace on the descent once both feet have landed.
+      const speedBlend = speedPhase === 'catch' ? 0.19 : speedPhase === 'lock' ? 0.14 : 0.1;
       const elapsed = this.clock + 0.5 * dt - this.blendAt;
       if (elapsed < speedBlend) {
         const blend = smooth(elapsed, 0, speedBlend);
@@ -598,7 +611,7 @@ export class Line {
     } else if (this.phase === 'catch' || this.phase === 'lock') {
       const prev = this.t;
       if (this.flight) {
-        this.t = advanceFlight(this.flight, dt, scale, run.catchMargin, approach);
+        this.t = advanceFlight(this.flight, dt, scale, run.catchMargin + freeCatchMargin, approach);
         this.scale = (this.t - prev) / dt;
       } else this.t += step;
       if (prev < 0.411 && this.t >= 0.411) this.signal('snap');

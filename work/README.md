@@ -52,13 +52,17 @@ Drag away from the board to turn your head. Tap the eye button to look ahead and
 
 ### Challenge and Street
 
+In both modes, look at the top of the screen for the trick name and instructions. The board itself shows when to catch.
+
 In **Challenge**, land five called tricks in a row. A centered catch and a faster speed earn more points. Tap **View five** to see the calls before you pop. **New five** draws five different tricks. **Retry same five** keeps their order. **Daily five** gives everyone the same order for the UTC date. Tap **Copy result** to share a score and the calls yourself.
 
 The result shows your previous attempt on this exact order. Your highest points can include a partial line, while **Best full line** only counts five landed tricks. **Clean tricks** counts the distinct tricks you have landed Clean or Perfect in Challenge. Records stay on your device when storage is available.
 
 In **Street**, choose one of three routes. **Called** requires each trick as shown. **Own line** accepts any rotation you catch and land on each obstacle. Match the suggested trick for a 150-point bonus before multipliers. Repeating the previous trick costs 20% of that landing’s points. The two rules have separate records and replays. A different trick with the same number of turns still counts as variety if the direction changes.
 
-Tap **Start line**. When the two setup arrows appear, put both thumbs on the board. Complete the called gesture as the approach marker enters the band. Lift both thumbs and catch both halves as the grip returns. On rails and manual pads, **keep both thumbs down where you caught the board**. Slide them together a little in the direction of the arrow between your shoes. Bring them back toward where you first pressed when the arrow changes to **HOLD**. A small shift is enough. If a thumb slips, quickly replant it on its half. Regripping does not change your catch score. Lift when both rings disappear. Watch the nose rise and fall on a manual as you shift your weight. Finish to replay the line or tap a result to study the timing of a trick.
+Tap **Start line**. When the two setup arrows appear, put both thumbs on the board. Finish the gesture while the marker is inside the green band and the prompt says **Pop now**. Lift both thumbs and catch both halves as the grip returns. Street gives you extra time to catch. If one thumb lands first, keep it down while you plant the other.
+
+On rails and manual pads, **keep both thumbs down where you caught the board**. Slide them together a little in the direction of the arrow between your shoes. Bring them back toward where you first pressed when the arrow changes to **HOLD**. A small shift is enough. If a thumb slips, quickly replant it on its half. Regripping does not change your catch score. Lift when both rings disappear. Watch the nose rise and fall on a manual as you shift your weight. Finish to replay the line or tap a result to study the timing of a trick.
 
 After a miss, **Retry spot** restarts the obstacle immediately. **Watch miss** replays the last spot with the two touches overlaid. Drag the timeline to inspect the pop and catch, or change replay speed in Settings. Keep the same aspect ratio and lens to see the original touch positions. The clip stays in memory until you retry or leave. Replaying it does not change your score.
 

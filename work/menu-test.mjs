@@ -43,6 +43,30 @@ try {
   const tap = id => p.locator('#' + id).tap();
   const visible = id => p.locator('#' + id).isVisible();
   const time = () => p.locator('#seek').inputValue().then(Number);
+  async function checkRideCue(fields) {
+    await p.waitForSelector('#thumbPads:not([hidden])');
+    const failures = await p.evaluate(ids => {
+      const rect = id => document.getElementById(id).getBoundingClientRect();
+      const cue = rect('rideCue');
+      const issues = [];
+      if (cue.top < 0 || cue.bottom > innerHeight / 4 ||
+          cue.left < rect('changeMode').right || cue.right > rect('settings').left) {
+        issues.push('cue outside top bar');
+      }
+      for (const id of ids) {
+        const r = rect(id);
+        if (!r.width || !r.height || r.left < cue.left || r.right > cue.right ||
+            r.top < cue.top || r.bottom > cue.bottom) issues.push(id + ' outside cue');
+      }
+      for (const id of ['frontPad', 'tailPad']) {
+        const r = rect(id);
+        const target = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        if (r.top < cue.bottom || target?.id !== 'ride') issues.push(id + ' obstructed');
+      }
+      return issues;
+    }, fields);
+    assert.deepEqual(failures, []);
+  }
   async function turnBack() {
     await p.setViewportSize(landscape);
     await p.waitForSelector('#deviceGate', {state:'hidden'});
@@ -123,7 +147,12 @@ try {
   await p.waitForSelector('#flickRing');
   await tap('changeMode');
   await tap('challenge');
-  await p.waitForSelector('#thumbPads:not([hidden])');
+  await checkRideCue(['name', 'phase', 'tip']);
+  await p.setViewportSize({width:568, height:320});
+  await checkRideCue(['name', 'phase', 'tip']);
+  await tap('setOpener');
+  await tap('fiveResume');
+  await p.setViewportSize(landscape);
   assert.equal(await visible('paths'), false);
   await tap('settings');
   assert.equal(await visible('studySettings'),false);
@@ -133,6 +162,7 @@ try {
   await tap('settingsDone');
   await tap('changeMode');
   await tap('practice');
+  assert.equal(await p.locator('footer #picker, footer #coach').count(), 2);
   await tap('play');
   await p.waitForFunction(()=>Number(document.querySelector('#seek').value)>150);
   const demoPause = await checkRotation(time);
@@ -174,6 +204,8 @@ try {
   await p.waitForFunction(()=>document.body.dataset.scene==='ride');
   const readDistance = () => p.locator('#measure').textContent();
   await p.waitForFunction(()=>document.querySelector('#measure').textContent.includes('m'));
+  await checkRideCue(['lineTrick', 'objective', 'runHint', 'measure', 'gauge']);
+  console.log('PASS Challenge and Street prompts in top bar with both thumb targets clear');
   const streetPause = await checkRotation(readDistance);
   await p.waitForFunction(d=>document.querySelector('#measure').textContent!==d,streetPause);
   assert.equal(await p.evaluate(()=>document.body.dataset.scene),'ride');
@@ -187,6 +219,7 @@ try {
   await p.waitForFunction(d=>document.querySelector('#measure').textContent!==d,distance);
   await tap('changeMode');
   await tap('practice');
+  assert.equal(await p.locator('#rideCue > *').count(), 0);
   await tap('settings');
   assert.equal(await selectedFps(), '60');
   console.log('PASS FPS limit saved across reload, Challenge, Street and Practice');

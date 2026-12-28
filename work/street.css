@@ -392,46 +392,7 @@
   background: var(--lime);
   color: var(--ink);
 }
-/* Leave the board itself clear for the two thumbs. */
-#runHUD.thumbRide :is(#hit, #switchMove, kbd, #balKeys) {
-  display: none !important;
-}
-#runHUD.thumbRide #runHint {
-  font-size: clamp(13px, 1.7vw, 19px);
-  line-height: 1.16;
-  text-shadow: var(--shadow);
-}
-#runHUD.thumbRide #measure {
-  flex-shrink: 0;
-}
-#runHUD.thumbRide #timing .row {
-  gap: 5px;
-}
-#runHUD.thumbRide #gauge {
-  height: 7px;
-  margin-top: 12px;
-}
-#runHUD.thumbRide #gauge i {
-  height: 22px;
-}
 @media (max-height: 480px) {
-  #runHUD.thumbRide #railRide {
-    flex-direction: row;
-    align-items: flex-end;
-    gap: 12px;
-  }
-  #runHUD.thumbRide #actionPad {
-    width: 56%;
-  }
-  #runHUD.thumbRide #trickCall {
-    max-width: 41%;
-  }
-  #runHUD.thumbRide #lineTrick {
-    font-size: clamp(21px, 4.3vw, 32px);
-  }
-  #runHUD.thumbRide #objective {
-    font-size: 9px;
-  }
   #runHUD.thumbRide #streetIntro {
     max-width: 28em;
   }
@@ -966,9 +927,6 @@
 .drawing #eye,
 .drawing .transport {
   display: none !important;
-}
-#runHUD.thumbRide #lineTrick.longMove {
-  font-size: clamp(18px, 3.25vw, 40px);
 }
 .drawing #ride {
   cursor: crosshair;

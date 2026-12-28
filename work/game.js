@@ -552,7 +552,12 @@ function hud() {
     $('timeline').style.setProperty('--at', (s.t / END) * 100 + '%');
   const milliseconds = Math.round(s.t * 1000);
   if ($('seek').valueAsNumber !== milliseconds) $('seek').value = milliseconds;
-  if (challenge) challengeScore();
+  if (challenge) {
+    challengeScore();
+    // Keep the call visible through loading and flight. The result includes
+    // the landed trick or explains the miss and needs the full row.
+    $('rideCue').classList.toggle('hasResult', !!result);
+  }
   const live = called !== null;
   const measurement = s.miss || !live ? feedback?.angles : '';
   show('measured', !!measurement && !study && !drawMode);
@@ -572,12 +577,13 @@ function hud() {
       set('phase', !live ? 'Watch the grip' : lift ? 'Lift both thumbs' : ready ? 'Catch' : 'Watch the grip');
       set('tip', lift ? 'Release the board before you reach for the catch.' :
         s.flight?.checked ? 'Keep contact. Plant the other thumb now.' :
-        ready ? 'Catch both halves or wait for another turn.' : 'Wait for the grip to face up.');
+        ready ? (challenge ? 'One thumb on each half.' : 'Catch both halves or wait for another turn.') :
+        'Wait for the grip to face up.');
       playButton('Catch', 'target');
     } else {
       set('phase', touchDevice ? (thumbs.active() ? 'Load' : 'Two thumbs') : 'Catch challenge');
       set('tip', touchDevice
-        ? moveHint(tr) + '. Catch one thumb on each half.'
+        ? moveHint(tr) + (challenge ? '' : '. Catch one thumb on each half.')
         : 'Pop with Space. Tap Space when the grip faces up.');
       if (s.free) {
         set('phase', thumbs.active() ? 'Pop and release' : 'Two thumbs');
@@ -882,6 +888,18 @@ function openModes() {
   show('modeMenu');
   if (session) $(session).focus({ preventScroll: true });
 }
+// Share the space between the mode switch and the tools. Move the actual
+// prompts once per mode change so only one copy can show or update.
+function placePrompts(id) {
+  if (!touchDevice) return;
+  if (session === 'challenge') {
+    $('trickList').before($('picker'));
+    $('trick').after($('coach'));
+  }
+  if (session === 'street') $('runEnd').before($('railRide'));
+  if (id === 'challenge') $('rideCue').append($('picker'), $('coach'));
+  if (id === 'street') $('rideCue').append($('railRide'));
+}
 function chooseMode(id) {
   if (!$('load').hidden || gate.open) {
     queued = id;
@@ -893,6 +911,7 @@ function chooseMode(id) {
     regrip = false;
     if (id === 'street') enterStreet();
     else if (session || id === 'challenge') mode(id === 'challenge');
+    placePrompts(id);
     if (session) $(session).removeAttribute('aria-current');
     session = id;
     $(id).setAttribute('aria-current', 'true');
