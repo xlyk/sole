@@ -182,14 +182,21 @@
   <h1 id="settingsTitle">Settings</h1>
   <button id="settingsDone" autofocus>Done<i data-icon="check"></i></button>
  </div>
- <section id="speedSection">
-  <div class="sectionTitle"><h2 id="speedTitle">Trick speed</h2><span id="rollingSpeed" hidden></span></div>
-  <div id="rates" role="group" aria-labelledby="speedTitle"></div>
-  <p id="rateHint"></p>
- </section>
- <section id="replaySpeed" hidden>
-  <h2>Street replay</h2>
-  <div class="option"><i data-icon="film"></i><span>Playback speed<small>Tap to cycle through speeds.</small></span><button id="filmRate" aria-label="Change replay speed">1×</button></div>
+ <section id="playbackSettings">
+  <div id="speedSection">
+   <div class="sectionTitle"><h2 id="speedTitle">Trick speed</h2><span id="rollingSpeed" hidden></span></div>
+   <div id="rates" role="group" aria-labelledby="speedTitle"></div>
+   <p id="rateHint"></p>
+  </div>
+  <div id="replaySpeed" hidden>
+   <h2>Street replay</h2>
+   <div class="option"><i data-icon="film"></i><span>Playback speed<small>Tap to cycle through speeds.</small></span><button id="filmRate" aria-label="Change replay speed">1×</button></div>
+  </div>
+  <div id="frameSettings">
+   <h2 id="fpsTitle">FPS limit</h2>
+   <div id="fpsLimit" role="group" aria-labelledby="fpsTitle" aria-describedby="fpsHint"></div>
+   <p id="fpsHint">120 FPS needs a 120 Hz or faster display.</p>
+  </div>
  </section>
  <section id="studySettings">
   <div class="sectionTitle"><h2>Practice tools</h2><button id="learnOllie">First ollie</button></div>

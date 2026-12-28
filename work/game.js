@@ -32,6 +32,7 @@ const set = (id, txt) => {
 };
 const press = (id, y) => $(id).setAttribute('aria-pressed', y);
 const keys = new Set(),
+  fpsLimits = [30, 60, 120],
   rates = [0.1, 0.25, 0.5, 1];
 const state = {
   idx: 0,
@@ -40,6 +41,7 @@ const state = {
   traceFoot: 'back',
   style: 0,
   quality: 0,
+  fps: 60,
   fisheye: false,
   t: 0,
   goofy: false,
@@ -92,6 +94,7 @@ let look = 0,
   callout,
   drag;
 let prevTime = 0,
+  nextFrame = 0,
   lastPath = '';
 let pathData = [],
   stroke = null,
@@ -151,6 +154,12 @@ function makeMenu(id, items, onSelect) {
     $(id).append(b);
   });
 }
+function markSelected(id, index) {
+  [...$(id).children].forEach((b, i) => {
+    b.classList.toggle('active', i === index);
+    b.setAttribute('aria-pressed', i === index);
+  });
+}
 makeMenu(
   'trickList',
   ['Free skate', ...tricks.map((tr) => tr.name)],
@@ -161,6 +170,17 @@ makeMenu(
   rates.map((x) => x + '×'),
   (i) => speed(rates[i]),
 );
+const fpsKey = 'sole-pier07-fps';
+try {
+  const saved = Number(localStorage.getItem(fpsKey));
+  if (fpsLimits.includes(saved)) s.fps = saved;
+} catch {}
+makeMenu('fpsLimit', fpsLimits, (i) => {
+  s.fps = fpsLimits[i];
+  markSelected('fpsLimit', i);
+  try { localStorage.setItem(fpsKey, String(s.fps)); } catch {}
+});
+markSelected('fpsLimit', fpsLimits.indexOf(s.fps));
 const prints = ['Original', 'Breakwater', 'Wild Lot', 'Free Flight'];
 for (const [i, name] of prints.entries()) {
   const b = document.createElement('button');
@@ -173,10 +193,7 @@ function visualSetting(id, index) {
   if (id === 'prints') set('printName', 'Deck  /  ' + prints[index]);
   const key = id === 'prints' ? 'art' : id === 'skies' ? 'style' : 'quality';
   s[key] = index;
-  [...$(id).children].forEach((b, i) => {
-    b.classList.toggle('active', i === index);
-    b.setAttribute('aria-pressed', i === index);
-  });
+  markSelected(id, index);
   try {
     localStorage.setItem('sole-pier07-' + key, String(index));
   } catch {}
@@ -385,8 +402,8 @@ function leaveStreet() {
   thumbs.cancel();
   inRun = false;
   race.leave();
-  const { style, quality, goofy, art, fisheye } = s;
-  Object.assign(s, practiceSnapshot, { style, quality, goofy, art, fisheye, line: null });
+  const { style, quality, fps, goofy, art, fisheye } = s;
+  Object.assign(s, practiceSnapshot, { style, quality, fps, goofy, art, fisheye, line: null });
   refresh();
 }
 let saving = false;
@@ -413,10 +430,7 @@ async function photo() {
 function speed(n) {
   if ((challenge || called !== null) && playing) return;
   rate = n;
-  [...$('rates').children].forEach((b, i) => {
-    b.classList.toggle('active', n === rates[i]);
-    b.setAttribute('aria-pressed', n === rates[i]);
-  });
+  markSelected('rates', rates.indexOf(n));
 }
 function stages() {
   const tr = active();
@@ -991,7 +1005,7 @@ window.addEventListener('pointerdown', (e) => {
 // Short, already synthesized mechanical click for deliberate UI actions.
 // Leave board contacts, demo controls and playback cues to the skating mix.
 document.addEventListener('click', e => {
-  if (fx && e.target.closest?.('#settingsDone,#settings,#menuSettings,#changeMode,#rates button,#guides,#drawFoot,#traceExit,#prev,#next,#stance,#runStance,#courses button'))
+  if (fx && e.target.closest?.('#settingsDone,#settings,#menuSettings,#changeMode,#rates button,#fpsLimit button,#guides,#drawFoot,#traceExit,#prev,#next,#stance,#runStance,#courses button'))
     sound('button');
 });
 const canvas = $('ride');
@@ -1495,7 +1509,19 @@ function tick(now) {
     }
     regrip = false;
   }
-  let dt = prevTime ? Math.min(0.063, (now - prevTime) * 0.001) : 0;
+  // Keep the catch state and touch targets on the same frame as the board.
+  // Carry the deadline across refreshes, allowing for timestamp rounding.
+  const interval = 1000 / s.fps;
+  if (prevTime && now + 0.5 < nextFrame) {
+    // Acknowledge touches on the visible deck without drawing another 3D frame.
+    thumbs.draw(view, true);
+    schedule();
+    return;
+  }
+  if (!prevTime || now + 0.5 >= nextFrame + interval) nextFrame = now;
+  nextFrame += interval;
+  // Use elapsed time, including skipped refreshes. A pause resets prevTime.
+  const dt = prevTime ? Math.min(0.063, (now - prevTime) * 0.001) : 0;
   prevTime = now;
   orientSound(s.goofy);
   thumbs.update(dt);

@@ -240,6 +240,12 @@ try {
         const target = fullSpeed ? '1×' : '0.5×';
         await rates.getByRole('button', { name: target, exact: true }).tap();
         assert.equal(await rates.locator('button.active').textContent(), target);
+        // Exercise regrips between rendered frames as well as at native refresh.
+        if (balance) {
+          const fps = stance === 'Regular' ? '30' : '120';
+          await p.locator('#fpsLimit').getByRole('button', { name: fps, exact: true }).tap();
+          assert.equal(await p.locator('#fpsLimit .active').textContent(), fps);
+        }
         await tap('#settingsDone');
         await p.waitForSelector('#settingsPanel', { state: 'hidden' });
         assert.equal(await state(), 'ready');

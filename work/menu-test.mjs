@@ -66,6 +66,14 @@ try {
   assert.ok(await visible('modeMenu') && !(await visible('ride')));
   assert.equal(await p.locator('#modeChoices button').count(),3);
   await tap('menuSettings');
+  const selectedFps = () => p.locator('#fpsLimit .active[aria-pressed=true]').textContent();
+  assert.deepEqual(await p.locator('#fpsLimit button').allTextContents(), ['30','60','120']);
+  assert.equal(await selectedFps(), '60');
+  await tap('fpsLimit button:last-child');
+  await p.reload();
+  await p.waitForSelector('#load', {state:'hidden',timeout:25000});
+  await tap('menuSettings');
+  assert.equal(await selectedFps(), '120', 'frame cap lost on reload');
   assert.equal(await visible('sensitivityTab'), liveTuning);
   if (liveTuning) {
     const values = () => p.locator('#sensitivityPanel input').evaluateAll(inputs => inputs.map(i => i.valueAsNumber));
@@ -120,6 +128,8 @@ try {
   await tap('settings');
   assert.equal(await visible('studySettings'),false);
   assert.equal(await p.locator('#rates .active').textContent(),'0.5×');
+  assert.equal(await selectedFps(), '120');
+  await tap('fpsLimit button:first-child');
   await tap('settingsDone');
   await tap('changeMode');
   await tap('practice');
@@ -168,11 +178,18 @@ try {
   await p.waitForFunction(d=>document.querySelector('#measure').textContent!==d,streetPause);
   assert.equal(await p.evaluate(()=>document.body.dataset.scene),'ride');
   await tap('settings');
+  assert.equal(await selectedFps(), '30');
+  await tap('fpsLimit button:nth-child(2)');
   const distance = await readDistance();
   await p.waitForTimeout(450);
   assert.equal(await p.locator('#measure').textContent(),distance);
   await tap('settingsDone');
   await p.waitForFunction(d=>document.querySelector('#measure').textContent!==d,distance);
+  await tap('changeMode');
+  await tap('practice');
+  await tap('settings');
+  assert.equal(await selectedFps(), '60');
+  console.log('PASS FPS limit saved across reload, Challenge, Street and Practice');
   console.log('PASS desktop handoff, rotate gate, pause and resume, demo, controls, Settings and Street');
   await p.close();
 
@@ -181,14 +198,23 @@ try {
   const a = await device(landscape);
   await a.addInitScript(()=>{
     const pending=[];
-    let t=0;
+    let t=0, drew=false;
+    const gl = WebGL2RenderingContext.prototype;
+    const draw = gl.drawElements;
+    gl.drawElements = function(...args) {
+      drew = true;
+      return draw.apply(this,args);
+    };
     window.requestAnimationFrame = f=>pending.push(f);
     window.advance = (count,fps=60)=>{
+      let rendered=0;
       for(let i=0;i<count;i++){
+        drew=false;
         t+=1000/fps;
-        for(const f of pending.splice(0))f(t);
+        for(const f of pending.splice(0))f(Math.round(t*10)/10);
+        if(drew) rendered++;
       }
-      return [document.querySelector('#ride').width,pending.length];
+      return [document.querySelector('#ride').width,pending.length,rendered];
     };
   });
   await a.goto(game);
@@ -223,6 +249,33 @@ try {
   assert.equal(restore.cap,widths.full[0]);
   assert.equal(restore.fast,restore.fixed);
   console.log('PASS Auto graphics under simulated load and recovery',widths,restore);
+  // Count refreshes with actual WebGL work. A second at half trick speed
+  // must advance the demo by 500 ms regardless of display or FPS limit.
+  for (const [limit, hz] of [[30,120],[60,120],[120,120],[120,60],[60,90],[30,60]]) {
+    const sample = await a.evaluate(async ([limit,hz])=>{
+      const $ = id => document.getElementById(id);
+      $('settings').click();
+      const closed = new Promise(resolve => $('settingsPanel').addEventListener('close',resolve,{once:true}));
+      [...$('fpsLimit').children].find(b=>+b.textContent===limit).click();
+      $('settingsDone').click();
+      await closed;
+      $('detail').children[0].click();
+      const [width,,first] = advance(1,hz);
+      const [idleWidth,,idle] = advance(2*hz,hz);
+      $('play').click();
+      const [,pending,frames] = advance(hz,hz);
+      const ms = $('seek').valueAsNumber;
+      $('rideAgain').click();
+      return {width,idleWidth,first,idle,pending,frames,ms};
+    }, [limit,hz]);
+    assert.equal(sample.first,1,'resume must render immediately');
+    assert.equal(sample.pending,1);
+    assert.equal(sample.idleWidth,sample.width,'Auto lowered resolution at the chosen cap');
+    assert.equal(sample.idle,2*Math.min(hz,limit));
+    assert.equal(sample.frames,Math.min(hz,limit));
+    assert.ok(Math.abs(sample.ms-500)<=1, 'demo advanced '+sample.ms+' ms');
+    console.log('PASS',limit,'FPS at',hz,'Hz',sample.frames,'renders in 1 s, demo',sample.ms,'ms');
+  }
   assert.deepEqual(errors,[]);
 } finally {
   await browser.close();

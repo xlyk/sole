@@ -206,6 +206,7 @@ export function boardControls(s, hooks) {
     confirmation = 0,
     correcting = 0;
   const held = new Set();
+  let inputChanged = false;
   const plantMotion = { front: response(), back: response() };
   const control = { engaged: false, steer: 0 };
   const contacts = { front: null, back: null };
@@ -357,6 +358,7 @@ export function boardControls(s, hooks) {
       } else if (!active() && !hooks.street()) return false;
     }
     held.add(e.pointerId);
+    inputChanged = true;
     e.currentTarget.setPointerCapture(e.pointerId);
     e.preventDefault();
     return true;
@@ -398,6 +400,7 @@ export function boardControls(s, hooks) {
   }
   function move(e) {
     if (!held.has(e.pointerId)) return false;
+    inputChanged = true;
     const p = point(e);
     if (tail?.id === e.pointerId) {
       if (front) pullTail(e);
@@ -443,6 +446,7 @@ export function boardControls(s, hooks) {
   }
   function up(e, aborted = false) {
     if (!held.has(e.pointerId)) return false;
+    inputChanged = true;
     // Some devices coalesce the last movement with finger lift.
     if (!aborted && (front?.id === e.pointerId || tail?.id === e.pointerId ||
         launchFront?.id === e.pointerId || launchTail?.id === e.pointerId))
@@ -515,7 +519,9 @@ export function boardControls(s, hooks) {
       }
     }
   }
-  function draw(view) {
+  function draw(view, inputOnly = false) {
+    if (inputOnly && !inputChanged) return;
+    inputChanged = false;
     const state = phase();
     const lit = ready();
     expireContact();
@@ -539,7 +545,7 @@ export function boardControls(s, hooks) {
       g = null;
       return;
     }
-    g = layout(view, s);
+    if (!inputOnly || !g) g = layout(view, s);
     if (lit) {
       node.dataset.spin = String(Math.round(s.flight.spin));
       node.dataset.roll = String(Math.round(s.flight.roll));

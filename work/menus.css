@@ -224,17 +224,18 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
 }
 #settingsPanel #soundSettings { padding: 0; margin-top: 6px; }
 #settingsPanel #rollingSpeed { font-size: 12px; color: #d3d6dd; }
-#settingsPanel #replaySpeed { margin-top: 0; padding-top: 0; border: none; }
-#rates {
+#playbackSettings { display: grid; gap: 20px; }
+#rates, #fpsLimit {
   display: grid; grid-template-columns: repeat(4,1fr); gap: 4px;
   margin-top: 10px; padding: 4px; background:#090d0f80; border-radius: 14px;
 }
-#rates button {
+#fpsLimit { grid-template-columns: repeat(3,1fr); }
+#rates button, #fpsLimit button {
   font-weight: 750; font-size: 15px; height: 41px;
   font-variant-numeric: tabular-nums;
   color: #d3d7dd; border-radius: 10px;
 }
-#rates .active { background: var(--lime); color: var(--ink); }
+#rates .active, #fpsLimit .active { background: var(--lime); color: var(--ink); }
 #settingsPanel p, .option small {
   font-size: 13px; font-weight: 520; color: #b9bdc1;
   line-height: 1.35; display:block; margin: 2px 0 0; white-space: normal;
@@ -278,7 +279,7 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
   .option { gap: 11px; }
   #settingsPanel p, .option small { font-size: 12px; }
 }
-@media (max-height: 518px) and (min-width: 470px) {
+@media (min-width: 470px) and (orientation: landscape) {
   #settingsPanel[open] {
     padding: 14px 19px; width: min(94vw, 685px);
     display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px;
@@ -286,9 +287,12 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
   #settingsPanel .panelHead { grid-column: 1/-1; margin: 0; }
   #settingsTitle { font-size: 32px; }
   #settingsPanel section + section:not([hidden]) { padding: 0; margin: 0; border: none; }
-  #settingsPanel #soundSettings { margin: 0; grid-column: 1; }
-  #settingsPanel #studySettings { grid-column: 2; grid-row: 2 / span 2; }
-  #settingsPanel #studySettings[hidden] ~ #soundSettings { grid-column: 2; }
+  #playbackSettings { grid-column: 1; grid-row: 2 / span 2; }
+  #settingsPanel #studySettings { grid-column: 2; grid-row: 2; }
+  #settingsPanel #soundSettings { margin: 0; grid-column: 2; grid-row: 3; align-self: end; }
+  #settingsPanel #studySettings[hidden] ~ #soundSettings {
+    grid-row: 2 / span 2; align-self: center; flex-direction: column;
+  }
   #settingsPanel p, .option small { font-size: 12px; }
   .option { min-height: 57px; gap: 9px; }
 }
@@ -304,8 +308,10 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
   #modeChoices button { --arrow: 6.2vw; }
   .serial { font-size: 5.3vw; }
 }
-@media (max-height: 310px) {
+@media (max-height: 345px) {
   #settingsPanel[open] { padding: 9px 15px; gap: 5px 15px; }
+  #playbackSettings { gap: 10px; }
+  #rates, #fpsLimit, #settingsPanel p { margin-top: 5px; }
   #settingsPanel .option, #settingsPanel #studySettings .option { min-height: 45px; }
   #settingsPanel p, .option small { font-size: 11px; }
 }
@@ -455,7 +461,7 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
   filter: drop-shadow(0 1px 3px #060708);
 }
 @media (max-height: 380px) {
-  #settingsPanel #studySettings .option { min-height: 52px; }
+  #settingsPanel #studySettings .option { min-height: clamp(44px, 14vh, 52px); }
   #settingsPanel #soundSettings { gap: 8px; }
   #audioSetting > i:first-child { display:none; }
   #traceFoot { height: 30px; padding: 0 9px; }

@@ -16,6 +16,8 @@ Turning your device upright pauses the game. Turn it sideways to resume. If you 
 
 Choose regular or goofy stance. For a view of your feet and the next obstacle together, turn on [Fisheye view](outputs/SOLE-comparison.jpg) in the sun menu.
 
+Choose **Settings → FPS limit** to cap the game at **30**, **60** (default) or **120** frames per second. Your browser and display determine the highest rate you can reach.
+
 ## Build and test
 
 Use Node.js 22 and npm. Run these commands from the repository root.

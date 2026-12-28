@@ -78,19 +78,25 @@ export function createView(canvas) {
     projected = new V(),
     orientation = new T.Matrix4();
   let frame = 0, sec = 0, steady = 0, change = 0;
-  let ratio = 1, ceiling = 1, quality = 0;
+  let ratio = 1, ceiling = 1, quality = 0, fpsLimit = 60;
 
   // Require sustained pressure, then restore detail more slowly than we
   // reduce it. Only resize between tricks, never inside a catch or balance.
-  function adapt(dt, between) {
+  function adapt(dt, between, fps = 60) {
+    if (fps !== fpsLimit) {
+      fpsLimit = fps;
+      frame = sec = steady = change = 0;
+    }
     if (dt <= 0 || dt >= 0.2) return;
     sec += dt;
     frame++;
     if (sec >= 1.8) {
       const hz = frame / sec;
+      // A deliberate 30 FPS cap is healthy. A 120 cap can still run on a 60 Hz screen.
+      const scale = Math.min(fpsLimit, 60) / 60;
       frame = sec = 0;
-      steady = hz >= 58 ? steady + 1 : 0;
-      change = hz < 35 ? 0.86 : hz < 49 ? 0.92 : steady >= 5 ? 1.08 : 0;
+      steady = hz >= 58 * scale ? steady + 1 : 0;
+      change = hz < 35 * scale ? 0.86 : hz < 49 * scale ? 0.92 : steady >= 5 ? 1.08 : 0;
     }
     if (!between || !change) return;
     const next = Math.min(ceiling, Math.max(0.85, ratio * change));
@@ -124,7 +130,7 @@ export function createView(canvas) {
     fisheye = !!s.fisheye && !s.line?.feetOnly;
     const line = s.line;
     if (!probe && !s.photo && quality === 0)
-      adapt(dt, !push && (t === 0 || t >= 1.2) && !line?.balancing && !line?.grind && !line?.manual);
+      adapt(dt, !push && (t === 0 || t >= 1.2) && !line?.balancing && !line?.grind && !line?.manual, s.fps);
     skater.position.set(x, (line?.height || 0) + (line?.popLift || 0), z);
     skater.rotation.y = heading + (goofy ? PI : 0);
     const pushing = s.settle === 1 && s.push > 0;
