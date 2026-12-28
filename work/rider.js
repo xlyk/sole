@@ -1238,6 +1238,12 @@ function shoe(side, mat) {
   return finish(mat);
 }
 
+// Height of the wavy denim edge along the shin, in millimetres.
+// Both the hem and its shadow on the sock use this profile.
+function hemDrift(f) {
+  return (sin(2 * f) + 0.38 * cos(5 * f) - 0.7 * cos(f)) * 7.1;
+}
+
 // The lower leg and the sock share a live centre line; the cuff sits over the sock.
 // Pose changes reshape the fabric and shade the sock inside the collar.
 function legMesh(side, mat, sock) {
@@ -1324,10 +1330,10 @@ function legMesh(side, mat, sock) {
           const fold = gauss(h) * range;
           const valley = gauss(1.26 * (h - 0.98)) * range;
           r += depth * (fold - 0.56 * valley);
-          shade *= 1 + 0.11 * fold - 0.46 * valley;
+          shade *= 1 + 0.19 * fold - 0.73 * valley;
           drift -= 1.8 * fold;
         }
-        shade *= (0.72 + 0.26 * high) * (1 - 0.77 * ease((d - 0.746) / 0.093)) * (1 + 0.046 * rib);
+        shade *= (0.72 + 0.26 * high) * (1 + 0.046 * rib);
         rgb.push(shade, shade * 0.96, shade * 0.87);
       } else {
         const f = side * a + 0.14 * side;
@@ -1373,7 +1379,7 @@ function legMesh(side, mat, sock) {
           shade *= [0.12, 0.28, 0.54, 0.87, 1.04][j];
           drift += [10, 3, 0, 1, 0][j];
         }
-        drift += (sin(2 * f) + 0.38 * cos(5 * f) - 0.7 * cos(f)) * 7.1 * exp(-9 * d);
+        drift += hemDrift(f) * exp(-9 * d);
         shade *= 1 + 0.08 * grain + 0.08 * sin(4 * f + 18 * d) + 0.06 * sin(9 * f + 60 * d);
         shade *= 1 - 0.32 * gauss((d - 0.018) / 0.007) + 0.19 * gauss((d - 0.011) / 0.007);
         shade *= 1 - 0.29 * channel + 0.055 * crease;
@@ -1427,6 +1433,7 @@ function legMesh(side, mat, sock) {
     az = V();
   const invBoot = new T.Quaternion(),
     inBoot = V();
+  const hemY = sock ? V() : null, hemHeight = sock ? new Float32Array(nx + 1) : null;
   const tint = geo.attributes.color;
   if (sock) tint.setUsage(T.DynamicDrawUsage);
   // Each half of the jeans flattens on its inner face at the rise.
@@ -1449,6 +1456,22 @@ function legMesh(side, mat, sock) {
       invBoot.copy(foot.quaternion).invert();
       mesh.position.copy(foot.position);
       mesh.quaternion.copy(foot.quaternion);
+      // The jeans hang from the hip, while the ribbing turns with the foot.
+      // Match their frames at the lip once per pose, then reuse one height
+      // per column instead of finding the nearest seam at every vertex.
+      curve.getPoint(tCuff - 0.0001, before);
+      curve.getPoint(tCuff + 0.0001, hemY).sub(before).normalize();
+      hemY.y = max(0.32, hemY.y);
+      hemY.normalize();
+      before.set(hemY.y, -hemY.x, 0).normalize().applyQuaternion(invBoot);
+      hemY.applyQuaternion(invBoot);
+      ax.set(1, 0, 0).addScaledVector(hemY, -hemY.x).normalize();
+      az.crossVectors(ax, hemY);
+      const offset = Math.atan2(before.dot(az), before.dot(ax)) + 0.14;
+      curve.getPoint(tCuff, p).sub(foot.position).applyQuaternion(invBoot);
+      const height = hemY.dot(p);
+      for (let i = 0; i <= nx; i++)
+        hemHeight[i] = height + 0.001 * hemDrift(side * (tau * i / nx + offset));
     }
     let k = 0,
       idx = 0;
@@ -1495,8 +1518,14 @@ function legMesh(side, mat, sock) {
             inBoot.z = 0.071 + dZ * squeeze;
           }
           const rise = (inBoot.z - 0.071) / 0.036;
-          const rim = 0.089 + 0.012 * abs(rise) + 0.007 * max(0, -rise);
-          const ao = 0.15 + 0.85 * ease((inBoot.y - rim + 0.009) / 0.032);
+          // Above the rolled binding the tongue still shelters the instep.
+          const toe = clamp(-rise);
+          const rim = 0.091 + 0.011 * clamp(abs(rise)) + 0.018 * toe * toe;
+          // A tight contact shadow inside the turned edge and a wider
+          // penumbra where the denim hides part of the sky.
+          const gap = hemHeight[i] - inBoot.dot(hemY);
+          const cuffLight = 0.06 + 0.53 * ease((gap - 0.008) / 0.035) + 0.41 * ease((gap - 0.019) / 0.046);
+          const ao = cuffLight * (0.07 + 0.93 * ease((inBoot.y - rim + 0.002) / 0.04));
           tint.setXYZ(k, rgb[3 * k] * ao, rgb[3 * k + 1] * ao, rgb[3 * k + 2] * ao);
           pos.setXYZ(k++, inBoot.x, inBoot.y, inBoot.z);
           continue;
