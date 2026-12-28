@@ -144,9 +144,17 @@ function mark(id, at, held, label) {
   if (name.textContent !== label) name.textContent = label;
 }
 function arrow(node, start, dir, len) {
+  const line = $(node);
+  line.toggleAttribute('hidden', !len);
+  if (!len) return;
+  // At low gains the full swipe can exceed the screen. Clip only the
+  // displayed direction, leaving the gesture response continuous.
+  const limit = (x, d, edge) => !d ? Infinity : ((d > 0 ? edge - 10 : 10) - x) / d;
+  if (globalThis.innerWidth) len = Math.min(len,
+    limit(start[0], dir[0], innerWidth), limit(start[1], dir[1], innerHeight));
   const a = add(start, dir, 21),
     b = add(start, dir, len);
-  attr($(node), { x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+  attr(line, { x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
 }
 
 const feet = ['front', 'back'];
@@ -598,31 +606,28 @@ export function boardControls(s, hooks) {
     }
     if (!pads) return;
     const free = s.free && !hooks.street();
-    $('thumbArrow').toggleAttribute('hidden', free);
-    $('scoopArrow').toggleAttribute('hidden', free);
     if (free) {
+      $('thumbArrow').toggleAttribute('hidden', true);
+      $('scoopArrow').toggleAttribute('hidden', true);
       mark('tail', g.tail, !!tail, tail?.snapped ? 'POP' : 'TAIL');
       mark('front', g.start, !!front, 'FRONT');
       $('frontMark').classList.toggle('below', false);
       return;
     }
     const tr = tricks[s.idx];
+    const slide = tr.roll === 2 ? doubleReach : tr.roll ? flickReach : 1;
+    const snap = tr.spin === 2 ? sweepReach : tr.spin ? scoopReach : 0.83;
     const dir = unit(add(g.axis, g.heel, tr.roll ? Math.sign(tr.roll) * flickAngle : 0));
     mark(
       'tail',
       g.tail,
       !!tail,
-      tail?.snapped ? 'POP' : tr.spin ? (tr.spin === 2 ? 'SWEEP' : 'SCOOP') : 'SNAP',
+      tail?.snapped ? 'POP' : !snap ? 'OFF' : tr.spin ? (tr.spin === 2 ? 'SWEEP' : 'SCOOP') : 'SNAP',
     );
-    mark('front', g.start, !!front, tr.roll ? 'FLICK' : 'SLIDE');
+    mark('front', g.start, !!front, !slide ? 'OFF' : tr.roll ? 'FLICK' : 'SLIDE');
     $('frontMark').classList.toggle('below', dir[1] < -0.62);
-    arrow('thumbArrow', g.start, dir, g.size * (tr.roll === 2 ? doubleReach : tr.roll ? flickReach : 1));
-    arrow(
-      'scoopArrow',
-      g.tail,
-      tr.spin ? g.heel : snapDir(g),
-      g.size * (tr.spin === 2 ? sweepReach : tr.spin ? scoopReach : 0.83),
-    );
+    arrow('thumbArrow', g.start, dir, g.size * slide);
+    arrow('scoopArrow', g.tail, tr.spin ? g.heel : snapDir(g), g.size * snap);
   }
   return { down, move, up, update, draw, active, cancel, clearCatch, balance, issue, launchHeld };
 }

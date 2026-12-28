@@ -8,14 +8,16 @@ export let scoopReach, sweepReach, flickReach, doubleReach;
 
 // Live module bindings keep the two guide lengths and launch gain in sync.
 export function setSensitivity(front, rear) {
-  if (!Number.isFinite(front) || !Number.isFinite(rear) || front <= 0 || rear <= 0)
-    throw new RangeError('Sensitivity must be positive and finite');
+  if (![front, rear].every(value => Number.isFinite(value) && value >= 0 && value <= 1))
+    throw new RangeError('Sensitivity must be between 0 and 1');
   flick.gain = front;
   sweep.gain = rear;
-  scoopReach = sweep.first / rear;
-  sweepReach = sweep.second / rear;
-  flickReach = flick.first / front;
-  doubleReach = flick.second / front;
+  // Zero has no corresponding rotation guide. Straight pops and slides
+  // still use their normal distances and both thumbs remain required.
+  scoopReach = rear ? sweep.first / rear : 0;
+  sweepReach = rear ? sweep.second / rear : 0;
+  flickReach = front ? flick.first / front : 0;
+  doubleReach = front ? flick.second / front : 0;
 }
 setSensitivity(flickSensitivity, sweepSensitivity);
 
@@ -77,6 +79,7 @@ export function sampleStroke(s, x, y, t) {
 // Between them even a fraction of a turn is retained. Past the second mark,
 // the logarithmic response requires increasing effort for each extra turn.
 function turns(reach, { gain, first, second, margin }) {
+  if (!gain) return 0;
   const distance = Math.abs(reach) * gain;
   const span = second - first;
   // Give the first turn more room without putting triples out of thumb

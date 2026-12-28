@@ -98,16 +98,16 @@ The build writes `../outputs/SOLE.html` next to the source folder. No local serv
 
 ## Tune the two thumbs
 
-Open **Settings → Sensitivity** in the mode selector or while skating. Drag either slider or use **−** and **+** for 0.01 steps. Lower values give less rotation for the same swipe. The guides and next trick use your changes as soon as you return to the board. **Reset both** restores the current build defaults.
+Open **Settings → Sensitivity** in the mode selector or while skating. Drag either slider or use **−** and **+** for one-point steps. Lower values give less rotation for the same swipe. The guides and next trick use your changes as soon as you return to the board. **Reset both** restores the current build defaults.
 
 | Control | Thumb | Range | Default |
 | --- | --- | --- | --- |
-| Flick | Front, both flip directions | 0.50–1.00 | 0.72 |
-| Sweep | Rear, both spin directions | 0.55–1.00 | 0.67 |
+| Flick | Front, both flip directions | 0–100 | 50 |
+| Sweep | Rear, both spin directions | 0–100 | 50 |
 
-The browser remembers your changes on this device when local storage is available. Straight ollies, catch timing for a given rotation and trick speed stay the same.
+At 0, that thumb produces no rotation. Both thumbs still need to move for an ollie. At very low settings some tricks need more swipe distance than the screen allows. The browser remembers your changes on this device when local storage is available. Catch timing for a given rotation and trick speed stay the same.
 
-To set the build defaults, edit `flickSensitivity` and `sweepSensitivity` in [controls.config.js](controls.config.js) and run `npm run build`. Set `liveTuning` to `false` before building a fixed release. That build omits the tuning panel and ignores previously saved adjustments.
+To set the build defaults, edit `flickSensitivity` and `sweepSensitivity` in [controls.config.js](controls.config.js) as fractions from 0 to 1 (0.50 displays as 50) and run `npm run build`. Set `liveTuning` to `false` before building a fixed release. That build omits the tuning panel and ignores previously saved adjustments.
 
 ## Source map
 

@@ -5,8 +5,8 @@ import { flickSensitivity, sweepSensitivity, liveTuning } from './controls.confi
 
 if (typeof liveTuning !== 'boolean') throw new Error('controls.config.js requires a boolean for liveTuning');
 for (const [key, value] of Object.entries({ flickSensitivity, sweepSensitivity })) {
-  if (!Number.isFinite(value) || value <= 0)
-    throw new Error('controls.config.js requires a positive number for ' + key);
+  if (!Number.isFinite(value) || value < 0 || value > 1)
+    throw new Error('controls.config.js requires a number from 0 to 1 for ' + key);
 }
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const text = (f) => fs.readFileSync(f, 'utf8');

@@ -105,8 +105,10 @@ try {
         // Flick out through the heel edge on an obstacle calling for an Ollie.
         const dx = slide.x - front.x,
           dy = slide.y - front.y;
-        slide.x = front.x + (dx + dy) / Math.SQRT2;
-        slide.y = front.y + (dy - dx) / Math.SQRT2;
+        // The ollie arrow is one slide unit. Use a full kickflip at the
+        // configured sensitivity so the wrong trick can still be caught.
+        slide.x = front.x + (dx + dy) * flickReach / Math.SQRT2;
+        slide.y = front.y + (dy - dx) * flickReach / Math.SQRT2;
       }
       if (!still) await send('touchMove', snap, ...(solo ? [] : [front]));
       if (!solo) await send('touchMove', still ? tail : snap, slide);

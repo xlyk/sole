@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Object3D } from 'three';
 import { tricks, catchGrade } from './motion.js';
 import { flickSensitivity, sweepSensitivity } from './controls.config.js';
-import { stroke, sampleStroke, launchImpulse, setSensitivity, flickReach } from './gesture.js';
+import { stroke, sampleStroke, launchImpulse, setSensitivity, flickReach, doubleReach, scoopReach, sweepReach } from './gesture.js';
 import { createFlight, updateImpulse, checkFoot, releaseFoot, secureFlight, advanceFlight } from './flight.js';
 
 const nodes = new Map();
@@ -95,6 +95,10 @@ function ride(idx = 0, { goofy, fisheye, reverse, creative, free, scale = 440 } 
   return { s, controls, pop, lift, pose, draw, opening, tail, front, snap, flick };
 }
 
+// A custom build can disable an axis. Use playable gains for tests that
+// follow every guide to a completed trick, including doubles and 360s.
+const testFlick = Math.max(0.5, flickSensitivity), testSweep = Math.max(0.5, sweepSensitivity);
+setSensitivity(testFlick, testSweep);
 for (const [idx, tr] of tricks.entries()) {
   for (const goofy of [false, true]) for (const fisheye of [false, true]) {
     for (const creative of [false, true]) for (const samples of [1, 12]) {
@@ -145,11 +149,14 @@ for (const [idx, tr] of tricks.entries()) {
   near(lengths(r)[1], tail);
   const reduced = swipe();
   assert.ok(reduced.roll < 1 && reduced.spin === 2);
-  setSensitivity(0.5, 0.55);
+  setSensitivity(0.5, 0.5);
   near(lengths(r)[0], 2 * front);
-  near(lengths(r)[1], tail / 0.55);
+  near(lengths(r)[1], 2 * tail);
   assert.ok(swipe().spin < 1.1 && swipe().roll === reduced.roll);
-  for (const input of [0, NaN, -1, Infinity]) assert.throws(() => setSensitivity(1, input), RangeError);
+  for (const input of [NaN, -1, 1.01, Infinity]) {
+    assert.throws(() => setSensitivity(1, input), RangeError);
+    assert.throws(() => setSensitivity(input, 1), RangeError);
+  }
   for (const [idx, trick] of tricks.entries()) for (const goofy of [false, true]) {
     const slow = ride(idx, { goofy, fisheye: true, scale: 225 });
     slow.pop();
@@ -157,12 +164,34 @@ for (const [idx, tr] of tricks.entries()) {
     near(slow.s.flight.input.spin, trick.spin || 0);
     near(slow.s.flight.input.roll, trick.roll || 0);
   }
-  setSensitivity(flickSensitivity, sweepSensitivity);
+  // Zero silences just one rotation axis. Even the lowest nonzero gain
+  // still responds, and the guides stay finite through both transitions.
+  for (const gain of [0, 0.01]) {
+    setSensitivity(gain, 1);
+    assert.equal(swipe().spin, 2);
+    assert.equal(swipe().roll > 0, gain > 0);
+    assert.ok([flickReach, doubleReach, ...lengths(r)].every(Number.isFinite));
+    setSensitivity(1, gain);
+    assert.equal(swipe().roll, 2);
+    assert.equal(swipe().spin > 0, gain > 0);
+    assert.ok([scoopReach, sweepReach, ...lengths(r)].every(Number.isFinite));
+  }
+  setSensitivity(0, 0);
+  assert.deepEqual(swipe(), { spin: 0, roll: 0 });
+  const ollie = ride(tricks.findIndex(t => t.name === 'Ollie'));
+  ollie.pop();
+  ollie.lift();
+  assert.deepEqual(ollie.s.flight.input, { spin: 0, roll: 0 });
+  const [a, b] = ollie.opening();
+  ollie.controls.down(touch(3, a));
+  ollie.controls.down(touch(4, b));
+  assert.ok(ollie.s.flight.caught);
+  setSensitivity(testFlick, testSweep);
 }
 
 // Replay the reference strokes at the current sensitivity. This keeps
 // the expected turns fixed when only one thumb is being tuned.
-const sweepScale = 0.67 / sweepSensitivity, flickScale = 0.72 / flickSensitivity;
+const sweepScale = 0.67 / testSweep, flickScale = 0.72 / testFlick;
 // The same unprompted signed strokes work in both stances with hidden paths.
 for (const goofy of [false, true]) for (const spin of [-1, 1]) for (const roll of [-1, 1]) {
   const { s, controls, tail, front, opening } = ride(4, { free: true, fisheye: true, goofy });

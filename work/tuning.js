@@ -4,11 +4,11 @@ import { setSensitivity } from './gesture.js';
 // Only installed in builds with live tuning. The settings dialog already
 // pauses the session, so changing a gain never rewrites a launched trick.
 export function installTuning(panel) {
-  // At the lower stops even the double and 360 guides fit landscape
-  // phones. At 1×, short scoops still clear the pop threshold.
+  // Keep fractional gains in storage for compatibility with earlier builds.
+  const points = gain => Math.round(gain * 100);
   const axes = [
-    { id: 'flickSensitivity', name: 'Flick', thumb: 'Front', initial: flickSensitivity, min: 0.50 },
-    { id: 'sweepSensitivity', name: 'Sweep', thumb: 'Rear', initial: sweepSensitivity, min: 0.55 },
+    { id: 'flickSensitivity', name: 'Flick', thumb: 'Front', initial: points(flickSensitivity) },
+    { id: 'sweepSensitivity', name: 'Sweep', thumb: 'Rear', initial: points(sweepSensitivity) },
   ];
   const find = id => panel.querySelector('#' + id);
   const title = find('settingsTitle');
@@ -24,12 +24,12 @@ export function installTuning(panel) {
           <output id="${id}Value" for="${id}"></output>
           <div class="tuneSteps">
             <button aria-label="Decrease ${name.toLowerCase()} sensitivity">−</button>
-            <input id="${id}" type="range" step="0.01">
+            <input id="${id}" type="range" min="0" max="100" step="1">
             <button aria-label="Increase ${name.toLowerCase()} sensitivity">+</button>
           </div>
         </div>`).join('')}
       <div class="tuneFooter">
-        <p>Lower values give you less rotation for the same swipe.</p>
+        <p>Lower values reduce rotation. Set to 0 to turn it off.</p>
         <button id="resetSensitivity"><i data-icon="replay"></i>Reset both</button>
       </div>
     </div>`);
@@ -46,20 +46,18 @@ export function installTuning(panel) {
   back.onclick = () => page(false);
   panel.addEventListener('close', () => page(false));
 
-  const inputs = axes.map(({ id, min, initial }) => {
+  const inputs = axes.map(({ id, initial }) => {
     const input = find(id);
-    input.min = Math.min(min, initial);
-    input.max = Math.max(1, initial);
     input.value = initial;
     const key = 'sole-pier07-' + id;
     try {
-      const saved = Number(localStorage.getItem(key));
-      if (saved >= +input.min && saved <= +input.max) input.value = saved;
+      const saved = localStorage.getItem(key);
+      if (saved?.trim() && +saved >= 0 && +saved <= 1) input.value = points(+saved);
     } catch {}
     function save() {
       try {
         if (input.valueAsNumber === initial) localStorage.removeItem(key);
-        else localStorage.setItem(key, input.value);
+        else localStorage.setItem(key, String(input.valueAsNumber / 100));
       } catch {} // Storage can be disabled for offline files.
     }
     input.oninput = apply;
@@ -69,11 +67,11 @@ export function installTuning(panel) {
     return { input, initial, save };
   });
   function apply() {
-    setSensitivity(inputs[0].input.valueAsNumber, inputs[1].input.valueAsNumber);
+    setSensitivity(inputs[0].input.valueAsNumber / 100, inputs[1].input.valueAsNumber / 100);
     for (const { input } of inputs) {
       const value = input.valueAsNumber;
-      input.style.setProperty('--fill', (100 * (value - input.min) / (input.max - input.min)) + '%');
-      find(input.id + 'Value').value = value.toFixed(2) + '×';
+      input.style.setProperty('--fill', value + '%');
+      find(input.id + 'Value').value = value;
       input.previousElementSibling.disabled = value <= +input.min;
       input.nextElementSibling.disabled = value >= +input.max;
     }

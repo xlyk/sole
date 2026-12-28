@@ -565,7 +565,14 @@ async function check(width, height, nativeStance) {
       const stroke = (pad, x, y, strength) => {
         const k = strength * unit / distance / Math.hypot(x, y);
         if (goofy) y *= -1;
-        return point(pad.id, pad.x + k * (x * dx + y * dy), pad.y + k * (x * dy - y * dx));
+        const travelY = k * (x * dy - y * dx);
+        // At 50 sensitivity a double heel or 540 can run out of room.
+        // Start on the opposite edge of the pad and keep the full stroke.
+        const end = pad.y + travelY;
+        const shift = Math.max(8, Math.min(height - 8, end)) - end;
+        assert.ok(Math.abs(shift) <= 39, 'Swipe must start within the thumb pad');
+        pad.y += shift;
+        return point(pad.id, pad.x + k * (x * dx + y * dy), pad.y + travelY);
       };
       const snap = scoop ? stroke(tail, 0, scoop, Math.abs(scoop) * 0.67 / sweepSensitivity) : stroke(tail, -1, 0.38, 0.83);
       const edge = stroke(front, 1, Math.sign(flick) * 0.92, Math.abs(flick) * 0.72 / flickSensitivity);

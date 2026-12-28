@@ -69,13 +69,14 @@ try {
   assert.equal(await visible('sensitivityTab'), liveTuning);
   if (liveTuning) {
     const values = () => p.locator('#sensitivityPanel input').evaluateAll(inputs => inputs.map(i => i.valueAsNumber));
+    const defaults = [flickSensitivity, sweepSensitivity].map(gain => Math.round(gain * 100));
     await tap('sensitivityTab');
-    assert.deepEqual(await values(), [flickSensitivity, sweepSensitivity]);
+    assert.deepEqual(await values(), defaults);
     const changed = [];
-    for (const [axis, initial] of [['flick', flickSensitivity], ['sweep', sweepSensitivity]]) {
-      const up = initial < 0.8;
+    for (const [axis, initial] of [['flick', defaults[0]], ['sweep', defaults[1]]]) {
+      const up = initial < 100;
       await p.getByRole('button', { name: (up ? 'Increase ' : 'Decrease ') + axis + ' sensitivity' }).tap();
-      changed.push(+(initial + (up ? 0.01 : -0.01)).toFixed(2));
+      changed.push(initial + (up ? 1 : -1));
     }
     assert.deepEqual(await values(), changed);
     await checkRotation(time);
@@ -86,8 +87,21 @@ try {
     await tap('menuSettings');
     await tap('sensitivityTab');
     assert.deepEqual(await values(), changed, 'sensitivity lost on reload');
+    for (const axis of ['flick', 'sweep']) {
+      const slider = p.locator('#' + axis + 'Sensitivity');
+      await slider.fill('100');
+      assert.ok(await p.getByRole('button', { name: 'Increase ' + axis + ' sensitivity' }).isDisabled());
+      await slider.fill('0');
+      assert.ok(await p.getByRole('button', { name: 'Decrease ' + axis + ' sensitivity' }).isDisabled());
+    }
+    assert.deepEqual(await values(), [0, 0]);
+    await p.reload();
+    await p.waitForSelector('#load', {state:'hidden',timeout:25000});
+    await tap('menuSettings');
+    await tap('sensitivityTab');
+    assert.deepEqual(await values(), [0, 0], 'saved zero must survive reload');
     await tap('resetSensitivity');
-    assert.deepEqual(await values(), [flickSensitivity, sweepSensitivity]);
+    assert.deepEqual(await values(), defaults);
     assert.ok(await p.locator('#resetSensitivity').isDisabled());
     await tap('tuningBack');
     console.log('PASS live sensitivity, rotation, local save and reset');
