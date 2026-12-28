@@ -425,7 +425,7 @@ function pattern() {
           up = h * Math.sign(y) * pow(abs(y), 0.69) * (0.84 + 0.16 * pinch + sag);
           // Keep the rounded hem light, with a narrow groove inside it.
           const hem = gauss((abs(x) - 0.92) / 0.087);
-          brightness *= 1.09 + 0.31 * hem - 0.28 * pinch - 0.39 * gauss((abs(x) - 0.67) / 0.17);
+          brightness *= 1.18 + 0.53 * hem - 0.31 * pinch - 0.67 * gauss((abs(x) - 0.67) / 0.17);
         }
         const surface = p.clone().addScaledVector(r, along).addScaledVector(n, up);
         return [
@@ -1060,6 +1060,8 @@ function shoe(side, mat) {
     p.y += max(0, z - 13) * 0.54 + 1.21 * gauss((abs(u) - 0.84) / 0.22);
     return p;
   };
+  // Distance inside the bound edge of the tongue label, in millimetres.
+  const labelInset = (f, z) => min((0.71 - abs(f)) * 24, z - 9, 28 - z);
   patch(
     21,
     34,
@@ -1067,7 +1069,7 @@ function shoe(side, mat) {
       const z = mix(-66, 34 - 5 * pow(abs(2 * u - 1), 3), v),
         f = u * 2 - 1;
       const p = tongue(f, z);
-      const shade = 1 - 0.82 * exp(-distanceSq(p, bed) / 51);
+      const shade = (1 - 0.82 * exp(-distanceSq(p, bed) / 51)) * (1 - 0.72 * gauss(labelInset(f, z) / 2.6));
       return [p, shade * (0.77 - 0.28 * f * f) * (1 + 0.16 * cos(z * 0.84)), u * 0.48, v * 0.83];
     },
     0x424145,
@@ -1082,22 +1084,30 @@ function shoe(side, mat) {
       19,
     );
   }
+  // The uppermost laces cast a soft shadow across both layers of embroidery.
+  const topRow = rows.slice(-2).flatMap((row) => row.spans);
+  const labelShade = (p) => 1 - 0.84 * exp(-distanceSq(p, topRow) / 115);
   patch(
     13,
     9,
-    (u, v) => [tongue((u - 0.5) * 1.42, 9 + 19 * v).add(V(0, 1.4, 0)), 1, u * 0.32, v * 0.18],
+    (u, v) => {
+      const f = (u - 0.5) * 1.42,
+        z = 9 + 19 * v;
+      const p = tongue(f, z).add(V(0, 1.4, 0));
+      const d = labelInset(f, z);
+      const binding = 1 - 0.81 * gauss(d / 1.3) + 0.43 * gauss((d - 2.4) / 0.95);
+      return [p, labelShade(p) * binding, u * 0.32, v * 0.18];
+    },
     0xe54526,
   );
   for (let i = -1; i <= 1; i++)
     patch(
       4,
       5,
-      (u, v) => [
-        tongue(0.22 * i + 0.131 * (u - 0.5) + 0.149 * v - 0.06, 12 + v * 12).add(V(0, 2, 0)),
-        1,
-        u * 0.07,
-        v * 0.11,
-      ],
+      (u, v) => {
+        const p = tongue(0.22 * i + 0.131 * (u - 0.5) + 0.149 * v - 0.06, 12 + v * 12).add(V(0, 2, 0));
+        return [p, labelShade(p) * (0.47 + 0.95 * sin(PI * u)), u * 0.07, v * 0.11];
+      },
       0xfff3dc,
     );
   // Rolled metal eyelets with a dark socket visible beneath each lace.
@@ -1113,14 +1123,18 @@ function shoe(side, mat) {
           .clone()
           .addScaledVector(a, r * cos(tau * u))
           .addScaledVector(b, r * sin(tau * u));
+      // Leave the exposed rim bright while the cotton shades the inner lip.
+      const roots = bed.filter((line) => line.start.distanceToSquared(p) < 14 * 14);
       patch(
         15,
         6,
         (u, v) => {
           const ring = 3.46 + 1.09 * cos(tau * v);
+          const point = radial(u, ring).addScaledVector(n, 1.14 * sin(tau * v));
+          const exposed = ease(distanceSq(point, roots) / 18);
           return [
-            radial(u, ring).addScaledVector(n, 1.14 * sin(tau * v)),
-            0.77 + 0.34 * sin(v * tau),
+            point,
+            (0.18 + 1.14 * exposed) * (0.77 + 0.34 * sin(v * tau)),
             u * 0.06,
             v * 0.029,
           ];
@@ -1135,12 +1149,14 @@ function shoe(side, mat) {
   const knot = V(side * 1.4, 111.2, -9.4 + 2 * rand());
   const cinch = (p) => 0.18 + 0.82 * ease((p.distanceToSquared(knot) - 36) / 364);
   // Shade each edge independently where one diagonal crosses the other.
-  // The roll-off reaches clear cotton about 10 mm from the upper strand.
+  // The lower strand sits in shade until it clears the width of both tapes.
   for (const { points, twist, cover } of rows) {
     cord(points, 3.24, 2.13, lace, 10, 20, V(0, 1, -0.45), twist, (v, u, p) => {
-      const shade = cover ? 0.23 + 0.77 * ease((distanceSq(p, cover) - 11) / 93) : 1;
-      const pinch = 1 - 0.36 * pow(abs(2 * v - 1), 4);
-      return shade * pinch * cinch(p) * (1 + 0.14 * sin(6 * PI * v + cos(tau * u)));
+      const shade = cover ? 0.13 + 0.87 * ease((distanceSq(p, cover) - 16) / 145) : 1;
+      // Grip dust settles in the folded cotton where it enters the metal ring.
+      const eyelet = v < 0.5 ? points[0] : points[points.length - 1];
+      const dust = (0.48 + 0.16 * side * Math.sign(eyelet.x)) * exp(-p.distanceToSquared(eyelet) / 136);
+      return shade * (1 - dust) * cinch(p) * (1 + 0.14 * sin(6 * PI * v + cos(tau * u)));
     });
   }
 
