@@ -27,6 +27,8 @@ npm run build
 npm run test:logic
 ```
 
+Adjust front-thumb flick and rear-thumb sweep sensitivity independently in [controls.config.js](work/controls.config.js), then rebuild. See [tuning instructions](work/README.md#tune-the-two-thumbs).
+
 The build writes `outputs/SOLE.html` at the repository root. With Chrome installed, run `npm test` from `work/` to exercise the game offline. The extended suites are `npm run test:mobile` and `npm run test:street`.
 
 See the [controls, trick guide and test instructions](work/README.md) and [asset credits](work/Credits.txt). The packed skies are included. The optional `work/pack-sky.mjs` converter needs local `sunset.hdr`, `day.hdr` and `dusk.hdr` files in `work/`, plus FFmpeg and cwebp.

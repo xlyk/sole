@@ -1,6 +1,12 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { flickSensitivity, sweepSensitivity } from './controls.config.js';
+
+for (const [key, value] of Object.entries({ flickSensitivity, sweepSensitivity })) {
+  if (!Number.isFinite(value) || value <= 0)
+    throw new Error('controls.config.js requires a positive number for ' + key);
+}
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const text = (f) => fs.readFileSync(f, 'utf8');
 const font = (path) => 'data:font/woff2;base64,' + fs.readFileSync('node_modules/' + path).toString('base64');

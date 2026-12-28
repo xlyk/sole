@@ -96,6 +96,17 @@ npm run build
 
 The build writes `../outputs/SOLE.html` next to the source folder. No local server is needed. The esbuild bundle includes Three.js, the Barlow Condensed and DM Sans fonts and CC0 material files. See **Credits.txt** for source links and licenses.
 
+## Tune the two thumbs
+
+Edit [controls.config.js](controls.config.js) and run `npm run build`. Change one value at a time in steps of 0.05. Smaller values give less rotation for the same swipe. A value of 1 uses the original distance for a double flip or a full sweep. The arrows adjust automatically.
+
+| Setting | Default | Affects |
+| --- | --- | --- |
+| `flickSensitivity` | 0.72 | Front thumb, both flip directions |
+| `sweepSensitivity` | 0.67 | Rear thumb, both spin directions |
+
+Check that you can reach the long arrows on a small phone. Test a kickflip, a shove-it and a tre flip. These settings leave straight ollie strokes, catch timing for a given rotation and the in-game speed selector alone.
+
 ## Source map
 
 | File | Purpose |

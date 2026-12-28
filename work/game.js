@@ -464,6 +464,7 @@ function title() {
   set('name', name);
   set('trickCount', free ? '' : challenge ? '/ 05' : '/ 08');
   $('choose').classList.toggle('long', name.length > 12);
+  $('hud').classList.toggle('hasGuide', !free);
   set('counter', free ? 'Open' : pad(challenge ? Math.min(line + 1, 5) : s.idx + 1));
   [...$('trickList').children].forEach((b, i) => b.classList.toggle('active', i === (free ? 0 : s.idx + 1)));
 }

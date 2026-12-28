@@ -497,3 +497,33 @@ body:not(.live):not(.challenge) #choose::after {
   #impact { top: 23%; }
   .touch.live #choose.long { max-width: 39vw; font-size: 21px; white-space: normal; }
 }
+
+/* Leave the tail’s full sweep visible on either side of a short board view. */
+@media (max-height: 490px) {
+  .touch:not(.study):not(.live) #hud.hasGuide #coach { max-width: 20vw; }
+  .touch:not(.study):not(.live) #hud.hasGuide #choose { font-size: clamp(20px, 3.45vw, 30px); }
+}
+@media (max-height: 490px) and (max-width: 820px) {
+  .touch:not(.study):not(.live) #hud.hasGuide footer { display: block; }
+  .touch:not(.study):not(.live) #hud.hasGuide .info {
+    display: flex !important;
+    justify-content: space-between;
+    align-items: end !important;
+    margin-bottom: 0 !important;
+  }
+  .touch:not(.study):not(.live) #hud.hasGuide #trick { flex-direction: column; }
+  .touch:not(.study):not(.live) #hud.hasGuide .counter :is(b, span, em) { display: none; }
+  .touch:not(.study):not(.live) #hud.hasGuide #choose.long { font-size: max(18px, 2.6vw); }
+  .touch:not(.study):not(.live) #hud.hasGuide .transport {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    transform: translateX(-50%);
+  }
+  .touch:not(.study):not(.live) #hud.hasGuide #picker {
+    flex-direction: column;
+    align-items: start;
+    gap: 4px;
+  }
+  .touch:not(.study):not(.live) #hud.hasGuide .cycle { padding-top: 0; }
+}

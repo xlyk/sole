@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { Object3D } from 'three';
 import { tricks, catchGrade } from './motion.js';
-import { stroke, sampleStroke, launchImpulse } from './gesture.js';
+import { flickSensitivity, sweepSensitivity } from './controls.config.js';
+import { stroke, sampleStroke, launchImpulse, flickReach } from './gesture.js';
 import { createFlight, updateImpulse, checkFoot, releaseFoot, secureFlight, advanceFlight } from './flight.js';
 
 const nodes = new Map();
@@ -125,20 +126,24 @@ for (const [idx, tr] of tricks.entries()) {
   }
 }
 
+// Replay the reference strokes at the current sensitivity. This keeps
+// the expected turns fixed when only one thumb is being tuned.
+const sweepScale = 0.67 / sweepSensitivity, flickScale = 0.72 / flickSensitivity;
 // The same unprompted signed strokes work in both stances with hidden paths.
 for (const goofy of [false, true]) for (const spin of [-1, 1]) for (const roll of [-1, 1]) {
   const { s, controls, tail, front, opening } = ride(4, { free: true, fisheye: true, goofy });
   const unit = 0.786 * 440 * 0.21;
-  const a = [tail[0], tail[1] + 0.55 * spin * unit];
-  const b = [front[0] + 0.6 * (goofy ? 1 : -1) * unit, front[1] + 0.8 * roll * unit];
+  const a = [tail[0], tail[1] + 0.55 * spin * unit * sweepScale];
+  const b = [front[0] + 0.6 * (goofy ? 1 : -1) * unit * flickScale, front[1] + 0.8 * roll * unit * flickScale];
   controls.down(touch(2, front));
   controls.down(touch(1, tail));
   controls.move(touch(1, a));
   controls.move(touch(2, b));
   controls.up(touch(1, a));
   controls.up(touch(2, b));
-  near(s.flight.input.spin, spin);
-  near(s.flight.input.roll, roll);
+  // Compact strokes still land clean singles in either direction.
+  near(s.flight.input.spin, spin, 0.08);
+  near(s.flight.input.roll, roll, 0.08);
   const [fore, aft] = opening();
   controls.down(touch(3, aft));
   controls.down(touch(4, fore));
@@ -156,15 +161,29 @@ function strength(distance, ms, arc = 0) {
   }
   return launchImpulse(tail, front);
 }
-let previous = strength(-2.01);
-for (let i = -200; i <= 200; i++) {
-  const input = strength(i / 100);
+const scaled = d => ({ spin: strength(d * sweepScale).spin, roll: strength(d * flickScale).roll });
+let previous = scaled(-2.61);
+for (let i = -260; i <= 260; i++) {
+  const input = scaled(i / 100);
   for (const name of ['spin', 'roll']) {
     assert.ok(input[name] > previous[name] && input[name] - previous[name] < 0.06);
   }
   previous = input;
 }
 assert.ok(previous.spin > 3 && previous.roll > 3);
+// The old double and full sweep distances must stay close to singles,
+// even with fast reports. Longer strokes still reach the second pass.
+for (const ms of [3, 9, 24]) for (const direction of [-1, 1]) {
+  const sweep = d => direction * strength(direction * d * sweepScale, ms).spin;
+  const flick = d => direction * strength(direction * d * flickScale, ms).roll;
+  assert.ok(sweep(1) > 1 && sweep(1) < 1.16);
+  assert.ok(flick(1.34) > 1 && flick(1.34) < 1.16);
+  assert.ok(sweep(1.5) > 1.95 && flick(1.86) > 1.95);
+  for (const [a,b] of [[0.55,1],[0.76,1.16],[1,1.34],[1,1]]) {
+    const f = createFlight({spin:sweep(a),roll:flick(b)});
+    assert.equal(f.passes.length,1, 'a single must stay catchable');
+  }
+}
 assert.ok(strength(0.68, 10, 0.12).spin > strength(0.68, 10).spin);
 assert.ok(strength(0.68, 4).roll > strength(0.68, 24).roll);
 {
@@ -177,15 +196,15 @@ assert.ok(strength(0.68, 4).roll > strength(0.68, 24).roll);
 // Final motion may arrive on pointerup. Neither stroke can be extended past
 // the snap, or weakened by finger retraction. Both finish independently.
 for (const [time, start, end, expected] of [
-  [0.41, 0.59, 1.46, 1.46],
-  [0.42, 0.59, 1.46, 0.59],
-  [0.41, 1.46, 0.59, 1.46],
+  [0.41, 0.70, 1.46, 1.46],
+  [0.42, 0.70, 1.46, 0.70],
+  [0.41, 1.46, 0.70, 1.46],
 ]) {
   const { s, pop, lift, pose } = ride();
   pop(start);
   pose(time);
   lift(end);
-  near(s.flight.input.roll, strength(expected).roll);
+  near(s.flight.input.roll, strength(expected * flickReach).roll);
 }
 
 // One stationary thumb or a slide before the other thumb is down can't pop.

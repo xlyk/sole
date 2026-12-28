@@ -1,6 +1,7 @@
 // Run after building SOLE.html. Default: both phones, full gesture matrix and
 // consecutive line. --quick: smoke test. --line or line: Watch and line only.
 // Use actual Chrome touch contacts throughout, without game hooks or a fake clock.
+import { flickSensitivity, sweepSensitivity } from './controls.config.js';
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
@@ -548,10 +549,11 @@ async function check(width, height, nativeStance) {
     const first = goofy ? 'front' : 'tail';
     // Use only the two neutral contact positions. No tutorial arrow or trick ID.
     for (const [scoop, flick, spin, roll, expected] of [
-      [0, 1.34, 0, 1, 'Kickflip'], [0, 1.34, 0, 2, 'Double kickflip'],
+      [1, 1.34, 1, 1, 'Varial kickflip'],
+      [0, 1.86, 0, 1, 'Kickflip'], [0, 1.86, 0, 2, 'Double kickflip'],
       [-0.55, 1, -1, 1, 'Hardflip'], [0.55, -1, 1, -1, 'Inward heelflip'],
-      [-1, -1, -2, -1, 'Laser flip'], [0, -1.34, 0, -2, 'Double heelflip'],
-      [1.62, 1, 3, 1, 'BS 540 flip'], [0, 1.85, 0, 3, 'Triple kickflip'],
+      [-1.50, -1.16, -2, -1, 'Laser flip'], [0, -1.86, 0, -2, 'Double heelflip'],
+      [2.12, 1.16, 3, 1, 'BS 540 flip'], [0, 2.48, 0, 3, 'Triple kickflip'],
       [0, 0.64, 0, 0, 'Under-rotated'],
     ]) {
       label = 'free-' + expected;
@@ -565,8 +567,8 @@ async function check(width, height, nativeStance) {
         if (goofy) y *= -1;
         return point(pad.id, pad.x + k * (x * dx + y * dy), pad.y + k * (x * dy - y * dx));
       };
-      const snap = scoop ? stroke(tail, 0, scoop, Math.abs(scoop)) : stroke(tail, -1, 0.38, 0.83);
-      const edge = stroke(front, 1, Math.sign(flick) * 0.92, Math.abs(flick));
+      const snap = scoop ? stroke(tail, 0, scoop, Math.abs(scoop) * 0.67 / sweepSensitivity) : stroke(tail, -1, 0.38, 0.83);
+      const edge = stroke(front, 1, Math.sign(flick) * 0.92, Math.abs(flick) * 0.72 / flickSensitivity);
       await launch({tail, front, snap, flick:edge}, first, 'Free skate', false, false);
       if (expected === 'Under-rotated') {
         await progress(980);

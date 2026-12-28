@@ -1,3 +1,4 @@
+import { scoopReach, flickReach } from './gesture.js';
 import { chromium } from 'playwright-core';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
@@ -96,7 +97,7 @@ try {
       await p.waitForFunction(() => document.getElementById('runHint').textContent === 'Pop now');
       if (attempt === 'Hardflip') {
         // Keep the gap's kickflip arrow, but give the tail a frontside scoop.
-        const scale = 0.55 * Math.hypot(slide.x - front.x, slide.y - front.y) /
+        const scale = (scoopReach / flickReach) * Math.hypot(slide.x - front.x, slide.y - front.y) /
           Math.hypot(front.x - tail.x, front.y - tail.y);
         snap.x = tail.x - (front.y - tail.y) * scale;
         snap.y = tail.y + (front.x - tail.x) * scale;

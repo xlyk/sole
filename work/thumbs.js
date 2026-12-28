@@ -616,7 +616,7 @@ export function boardControls(s, hooks) {
     );
     mark('front', g.start, !!front, tr.roll ? 'FLICK' : 'SLIDE');
     $('frontMark').classList.toggle('below', dir[1] < -0.62);
-    arrow('thumbArrow', g.start, dir, g.size * (tr.roll === 2 ? doubleReach : flickReach));
+    arrow('thumbArrow', g.start, dir, g.size * (tr.roll === 2 ? doubleReach : tr.roll ? flickReach : 1));
     arrow(
       'scoopArrow',
       g.tail,

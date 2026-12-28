@@ -1,7 +1,11 @@
-// All strokes use the deck axes at touchdown, in units of one front swipe.
-// The arrows and live gestures share these four calibration distances.
-// No trick index, current lesson or stance is involved in the transfer.
-export const scoopReach = 0.55, sweepReach = 1, flickReach = 1, doubleReach = 1.34;
+import { flickSensitivity, sweepSensitivity } from './controls.config.js';
+
+// Distances in projected slide units. Guides invert the same gain applied
+// to the signed stroke, independent of the selected trick or stance.
+const sweep = { gain: sweepSensitivity, first: 0.51, second: 1, margin: 0.1 };
+const flick = { gain: flickSensitivity, first: 0.84, second: 1.34, margin: 0.044 };
+export const scoopReach = sweep.first / sweep.gain, sweepReach = sweep.second / sweep.gain;
+export const flickReach = flick.first / flick.gain, doubleReach = flick.second / flick.gain;
 export const snapSlant = 0.38;
 const clamp01 = x => Math.max(0, Math.min(1, x));
 
@@ -48,10 +52,10 @@ export function sampleStroke(s, x, y, t) {
   const sideways = Math.abs(y) / length;
   const u = clamp01(s.rear ? (sideways - 0.46) / 0.51 : (sideways - 0.19) / 0.45);
   const arc = Math.min(Math.abs(s.swept) / length, 0.75 * length);
-  const drive = (length + 0.18 * arc) * u * u * (3 - 2 * u);
+  const drive = (length + 0.09 * arc) * u * u * (3 - 2 * u);
   // Preserve the strongest part of the brush through fingertip retraction.
   // A fast finish adds reach, but cannot turn a straight slide into a flip.
-  const reach = drive * (1 + 0.028 * lift);
+  const reach = drive * (1 + 0.016 * lift);
   if (Math.abs(s.reach) < reach) s.reach = Math.sign(y) * reach;
   s.travel = Math.max(s.travel, length);
 }
@@ -59,25 +63,31 @@ export function sampleStroke(s, x, y, t) {
 // Continuous calibration with shallow slopes around familiar swipe lengths.
 // Between them even a fraction of a turn is retained. Past the second mark,
 // the logarithmic response requires increasing effort for each extra turn.
-function turns(reach, first, second) {
-  const distance = Math.abs(reach);
+function turns(reach, { gain, first, second, margin }) {
+  const distance = Math.abs(reach) * gain;
   const span = second - first;
+  // Give the first turn more room without putting triples out of thumb
+  // reach. Match the slope at the second mark on both sides.
+  const extraSpan = 0.32;
   const over = distance - second;
   if (over > 0) {
-    const extra = 0.08 * over + 0.92 * (Math.hypot(0.21, over) - 0.21);
-    return Math.sign(reach) * (2 + Math.log1p(extra / span) / Math.LN2);
+    const extra = 0.08 * over + 0.92 * (Math.hypot(0.145, over) - 0.145);
+    return Math.sign(reach) * (2 + Math.log1p(extra / extraSpan) / Math.LN2);
   }
   const n = distance > first ? 1 : 0;
   const length = n ? span : first;
-  const u = (distance - n * first) / length;
+  // A little extra thumb travel near a single should add only a little
+  // rotation. Keep a nonzero slope even through that forgiving range.
+  const offset = distance - n * first;
+  const u = clamp01((offset - n * margin) / (length - margin));
   const curved = u * u * u * (10 + u * (6 * u - 15));
-  const slope = length * 0.08 / (span * Math.LN2);
-  return Math.sign(reach) * (n + slope * u + (1 - slope) * curved);
+  const slope = 0.08 / (extraSpan * Math.LN2);
+  return Math.sign(reach) * (n + slope * offset + (1 - length * slope) * curved);
 }
 
 export function launchImpulse(tail, front) {
   return {
-    spin: turns(tail.reach, scoopReach, sweepReach),
-    roll: turns(front.reach, flickReach, doubleReach),
+    spin: turns(tail.reach, sweep),
+    roll: turns(front.reach, flick),
   };
 }
