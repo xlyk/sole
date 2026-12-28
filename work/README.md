@@ -98,14 +98,16 @@ The build writes `../outputs/SOLE.html` next to the source folder. No local serv
 
 ## Tune the two thumbs
 
-Edit [controls.config.js](controls.config.js) and run `npm run build`. Change one value at a time in steps of 0.05. Smaller values give less rotation for the same swipe. A value of 1 uses the original distance for a double flip or a full sweep. The arrows adjust automatically.
+Open **Settings → Sensitivity** in the mode selector or while skating. Drag either slider or use **−** and **+** for 0.01 steps. Lower values give less rotation for the same swipe. The guides and next trick use your changes as soon as you return to the board. **Reset both** restores the current build defaults.
 
-| Setting | Default | Affects |
-| --- | --- | --- |
-| `flickSensitivity` | 0.72 | Front thumb, both flip directions |
-| `sweepSensitivity` | 0.67 | Rear thumb, both spin directions |
+| Control | Thumb | Range | Default |
+| --- | --- | --- | --- |
+| Flick | Front, both flip directions | 0.50–1.00 | 0.72 |
+| Sweep | Rear, both spin directions | 0.55–1.00 | 0.67 |
 
-Check that you can reach the long arrows on a small phone. Test a kickflip, a shove-it and a tre flip. These settings leave straight ollie strokes, catch timing for a given rotation and the in-game speed selector alone.
+The browser remembers your changes on this device when local storage is available. Straight ollies, catch timing for a given rotation and trick speed stay the same.
+
+To set the build defaults, edit `flickSensitivity` and `sweepSensitivity` in [controls.config.js](controls.config.js) and run `npm run build`. Set `liveTuning` to `false` before building a fixed release. That build omits the tuning panel and ignores previously saved adjustments.
 
 ## Source map
 
@@ -114,6 +116,7 @@ Check that you can reach the long arrows on a small phone. Test a kickflip, a sh
 | game.html, game.css, menus.css, icons.js | Opening mode selector, Settings dialog, feedback and controls |
 | game.js, coach.js | Practice, first ollie, contextual corrections, riding, timeline, scoring and haptics |
 | challenge.js, challenge.html, challenge.css | Challenge sets, daily order, progress, results and sharing |
+| controls.config.js, tuning.js, tuning.css | Gesture defaults, build switch and live sensitivity controls |
 | thumbs.js, gesture.js | Projected two-thumb gestures, stroke measurement and board hit testing |
 | flight.js, recognition.js | Continuous board rotation, catches, trick names, scoring values and missed rotations |
 | trace.js | Interactive shoe paths and pointer scoring |

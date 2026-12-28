@@ -2,10 +2,23 @@ import { flickSensitivity, sweepSensitivity } from './controls.config.js';
 
 // Distances in projected slide units. Guides invert the same gain applied
 // to the signed stroke, independent of the selected trick or stance.
-const sweep = { gain: sweepSensitivity, first: 0.51, second: 1, margin: 0.1 };
-const flick = { gain: flickSensitivity, first: 0.84, second: 1.34, margin: 0.044 };
-export const scoopReach = sweep.first / sweep.gain, sweepReach = sweep.second / sweep.gain;
-export const flickReach = flick.first / flick.gain, doubleReach = flick.second / flick.gain;
+const sweep = { first: 0.51, second: 1, margin: 0.1 };
+const flick = { first: 0.84, second: 1.34, margin: 0.044 };
+export let scoopReach, sweepReach, flickReach, doubleReach;
+
+// Live module bindings keep the two guide lengths and launch gain in sync.
+export function setSensitivity(front, rear) {
+  if (!Number.isFinite(front) || !Number.isFinite(rear) || front <= 0 || rear <= 0)
+    throw new RangeError('Sensitivity must be positive and finite');
+  flick.gain = front;
+  sweep.gain = rear;
+  scoopReach = sweep.first / rear;
+  sweepReach = sweep.second / rear;
+  flickReach = flick.first / front;
+  doubleReach = flick.second / front;
+}
+setSensitivity(flickSensitivity, sweepSensitivity);
+
 export const snapSlant = 0.38;
 const clamp01 = x => Math.max(0, Math.min(1, x));
 

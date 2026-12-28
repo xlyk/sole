@@ -2,6 +2,7 @@ import { createFlight, updateImpulse, advanceFlight, checkFoot, releaseFoot, sec
 import { recognize, missAdvice, rotationText } from './recognition.js';
 import { createChallenge } from './challenge.js';
 import { correction, cleanerCatch, landingFeedback } from './coach.js';
+import { installTuning } from './tuning.js';
 import { boardControls, catchAdvice, touchDevice, moveHint } from './thumbs.js';
 import { landscapeFullscreen, requireLandscape } from './orientation.js';
 import { artPreview } from './deck.js';
@@ -133,6 +134,7 @@ if (touchDevice) {
   el('help', 'i').dataset.icon = 'help';
   $('help').title = 'Two-thumb controls';
 }
+if (__LIVE_TUNING__) installTuning($('settingsPanel'));
 const icons = document.querySelectorAll('[data-icon]');
 for (const node of icons) icon(node, node.dataset.icon);
 function makeMenu(id, items, onSelect) {

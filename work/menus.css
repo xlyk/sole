@@ -498,12 +498,10 @@ body:not(.live):not(.challenge) #choose::after {
   .touch.live #choose.long { max-width: 39vw; font-size: 21px; white-space: normal; }
 }
 
-/* Leave the tail’s full sweep visible on either side of a short board view. */
-@media (max-height: 490px) {
+/* Keep the controls away from the longest guided flicks and sweeps. */
+@media (orientation: landscape) {
   .touch:not(.study):not(.live) #hud.hasGuide #coach { max-width: 20vw; }
   .touch:not(.study):not(.live) #hud.hasGuide #choose { font-size: clamp(20px, 3.45vw, 30px); }
-}
-@media (max-height: 490px) and (max-width: 820px) {
   .touch:not(.study):not(.live) #hud.hasGuide footer { display: block; }
   .touch:not(.study):not(.live) #hud.hasGuide .info {
     display: flex !important;
@@ -526,4 +524,12 @@ body:not(.live):not(.challenge) #choose::after {
     gap: 4px;
   }
   .touch:not(.study):not(.live) #hud.hasGuide .cycle { padding-top: 0; }
+}
+@media (min-width: 951px) {
+  .touch:not(.study):not(.live) #hud.hasGuide #play {
+    width: 125px;
+    min-width: 125px;
+    padding-inline: 10px;
+    font-size: 13px;
+  }
 }

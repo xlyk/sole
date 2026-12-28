@@ -27,7 +27,7 @@ npm run build
 npm run test:logic
 ```
 
-Adjust front-thumb flick and rear-thumb sweep sensitivity independently in [controls.config.js](work/controls.config.js), then rebuild. See [tuning instructions](work/README.md#tune-the-two-thumbs).
+Open **Settings → Sensitivity** to tune front-thumb flicks and rear-thumb sweeps independently. The next trick uses your new settings. See [tuning and build options](work/README.md#tune-the-two-thumbs) to set defaults or disable live tuning.
 
 The build writes `outputs/SOLE.html` at the repository root. With Chrome installed, run `npm test` from `work/` to exercise the game offline. The extended suites are `npm run test:mobile` and `npm run test:street`.
 

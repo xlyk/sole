@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { flickSensitivity, sweepSensitivity } from './controls.config.js';
+import { flickSensitivity, sweepSensitivity, liveTuning } from './controls.config.js';
 
+if (typeof liveTuning !== 'boolean') throw new Error('controls.config.js requires a boolean for liveTuning');
 for (const [key, value] of Object.entries({ flickSensitivity, sweepSensitivity })) {
   if (!Number.isFinite(value) || value <= 0)
     throw new Error('controls.config.js requires a positive number for ' + key);
@@ -10,12 +11,14 @@ for (const [key, value] of Object.entries({ flickSensitivity, sweepSensitivity }
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const text = (f) => fs.readFileSync(f, 'utf8');
 const font = (path) => 'data:font/woff2;base64,' + fs.readFileSync('node_modules/' + path).toString('base64');
-const css = ['game.css', 'street.css', 'menus.css', 'challenge.css', 'orientation.css'].map(text).join('\n')
+const css = ['game.css', 'street.css', 'menus.css', 'challenge.css', 'orientation.css', ...(liveTuning ? ['tuning.css'] : [])].map(text).join('\n')
   .replace('DMFONT', font('@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2'))
   .replace('BARLOWFONT', font('@fontsource/barlow-condensed/files/barlow-condensed-latin-900-italic.woff2'));
 const js = await build({
   absWorkingDir: process.cwd(),
   entryPoints: ['game.js'],
+  // Drop the entire tuning panel and its saved overrides from fixed builds.
+  define: { __LIVE_TUNING__: String(liveTuning) },
   minify: true,
   bundle: true,
   legalComments: 'none',

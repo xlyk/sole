@@ -1,0 +1,79 @@
+#settingsPanel #settingsTitle { font-size: 32px; }
+#sensitivityTab, #tuningBack, #resetSensitivity {
+  min-height: 41px;
+  padding: 0 14px;
+  border-radius: 24px;
+  background: #ffffff0e;
+  box-shadow: inset 0 0 0 1px #ffffff26;
+  gap: 6px;
+  font-size: 14px;
+}
+#sensitivityTab { margin: 0 10px 0 auto; padding-right: 9px; }
+#sensitivityTab svg { color: var(--lime); width: 16px; }
+#tuningBack { width: 42px; padding: 0; margin-right: 12px; }
+#settingsPanel.tuning[open] { display: block; width: min(94vw, 685px); }
+#settingsPanel.tuning > section { display: none; }
+#settingsPanel.tuning #settingsTitle { margin-right: auto; }
+#settingsPanel.tuning .panelHead { margin-bottom: 16px; }
+#sensitivityPanel {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.tuneAxis {
+  --accent: white;
+  display: grid; grid-template-columns: 1fr auto;
+  background: #0a0d0f80;
+  border: 1px solid #ffffff15;
+  border-radius: 16px;
+  padding: 17px;
+  align-items: end;
+  row-gap: 17px;
+}
+.tuneAxis:first-child { --accent: var(--lime); }
+.tuneAxis label { font-size: 19px; font-weight: 760; line-height: 1.1; }
+.tuneAxis label span {
+  display: block;
+  color: var(--accent); margin-bottom: 7px;
+  font-size: 11px; text-transform: uppercase; font-weight: 850; letter-spacing: .11em;
+}
+.tuneAxis output {
+  color: var(--accent);
+  font: italic 900 38px/1 Barlow;
+  font-variant-numeric: tabular-nums;
+}
+.tuneSteps {
+  grid-column: 1/-1; display: flex; align-items: center; gap: 10px;
+}
+.tuneSteps button {
+  flex: 0 0 42px; height: 42px; border-radius: 50%;
+  background: #ffffff15;
+  font-size: 23px; font-weight: 550;
+}
+.tuneSteps input {
+  margin: 0; min-width: 0; flex: 1; height: 44px;
+  appearance: none; -webkit-appearance: none; cursor: pointer; touch-action: none;
+  background: linear-gradient(to right, var(--accent) var(--fill), #52575a var(--fill)) center / 100% 5px no-repeat;
+}
+.tuneSteps input::-webkit-slider-thumb {
+  appearance: none; -webkit-appearance: none;
+  background: var(--accent); width: 22px; height: 22px; border-radius: 50%;
+}
+.tuneSteps input::-moz-range-thumb {
+  background: var(--accent); width: 22px; height: 22px; border: 0; border-radius: 50%;
+}
+.tuneFooter {
+  grid-column: 1/-1;
+  display: flex; align-items: center; gap: 12px;
+  justify-content: space-between;
+}
+#settingsPanel .tuneFooter p { margin: 0; }
+#resetSensitivity svg { width: 17px; }
+@media (max-height: 345px), (max-width: 620px) {
+  #settingsPanel.tuning .panelHead { margin-bottom: 10px; }
+  #sensitivityPanel { gap: 9px; }
+  .tuneAxis { padding: 12px; row-gap: 9px; }
+  .tuneAxis output { font-size: 32px; }
+  .tuneSteps { gap: 6px; }
+  #sensitivityTab { font-size: 13px; }
+}

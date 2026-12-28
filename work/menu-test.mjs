@@ -1,4 +1,5 @@
 // Exercise the public mobile UI and the adaptive renderer of the standalone build.
+import { liveTuning, flickSensitivity, sweepSensitivity } from './controls.config.js';
 import { chromium } from 'playwright-core';
 import assert from 'node:assert/strict';
 
@@ -65,6 +66,32 @@ try {
   assert.ok(await visible('modeMenu') && !(await visible('ride')));
   assert.equal(await p.locator('#modeChoices button').count(),3);
   await tap('menuSettings');
+  assert.equal(await visible('sensitivityTab'), liveTuning);
+  if (liveTuning) {
+    const values = () => p.locator('#sensitivityPanel input').evaluateAll(inputs => inputs.map(i => i.valueAsNumber));
+    await tap('sensitivityTab');
+    assert.deepEqual(await values(), [flickSensitivity, sweepSensitivity]);
+    const changed = [];
+    for (const [axis, initial] of [['flick', flickSensitivity], ['sweep', sweepSensitivity]]) {
+      const up = initial < 0.8;
+      await p.getByRole('button', { name: (up ? 'Increase ' : 'Decrease ') + axis + ' sensitivity' }).tap();
+      changed.push(+(initial + (up ? 0.01 : -0.01)).toFixed(2));
+    }
+    assert.deepEqual(await values(), changed);
+    await checkRotation(time);
+    assert.deepEqual(await values(), changed);
+    await tap('settingsDone');
+    await p.reload();
+    await p.waitForSelector('#load', {state:'hidden',timeout:25000});
+    await tap('menuSettings');
+    await tap('sensitivityTab');
+    assert.deepEqual(await values(), changed, 'sensitivity lost on reload');
+    await tap('resetSensitivity');
+    assert.deepEqual(await values(), [flickSensitivity, sweepSensitivity]);
+    assert.ok(await p.locator('#resetSensitivity').isDisabled());
+    await tap('tuningBack');
+    console.log('PASS live sensitivity, rotation, local save and reset');
+  }
   await tap('rates button:nth-child(3)');
   await tap('guides');
   await checkRotation(time);
@@ -104,6 +131,11 @@ try {
     await tap('settings');
     assert.deepEqual(await p.locator('#settingsPanel').evaluate(el =>
       [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth]),[0,0]);
+    if (liveTuning) {
+      await tap('sensitivityTab');
+      assert.deepEqual(await p.locator('#settingsPanel').evaluate(el =>
+        [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth]),[0,0]);
+    }
     await tap('settingsDone');
     for (const edge of ['last','first']) {
       await tap('choose');

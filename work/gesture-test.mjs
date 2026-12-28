@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Object3D } from 'three';
 import { tricks, catchGrade } from './motion.js';
 import { flickSensitivity, sweepSensitivity } from './controls.config.js';
-import { stroke, sampleStroke, launchImpulse, flickReach } from './gesture.js';
+import { stroke, sampleStroke, launchImpulse, setSensitivity, flickReach } from './gesture.js';
 import { createFlight, updateImpulse, checkFoot, releaseFoot, secureFlight, advanceFlight } from './flight.js';
 
 const nodes = new Map();
@@ -124,6 +124,40 @@ for (const [idx, tr] of tricks.entries()) {
       }
     }
   }
+}
+
+// Retune an existing controller in place and check both guide distances
+// against the exact same swipe before the next launch.
+{
+  const tre = tricks.findIndex(t => t.spin === 2 && t.roll === 1);
+  const lengths = r => {
+    r.draw();
+    return [Math.hypot(tip('thumbArrow')[0] - r.front[0], tip('thumbArrow')[1] - r.front[1]),
+      Math.hypot(tip('scoopArrow')[0] - r.tail[0], tip('scoopArrow')[1] - r.tail[1])];
+  };
+  const swipe = () => launchImpulse({ reach: 1 }, { reach: 1.34 });
+  const r = ride(tre, { goofy: true, fisheye: true });
+  setSensitivity(1, 1);
+  assert.deepEqual(swipe(), { spin: 2, roll: 2 });
+  const [front, tail] = lengths(r);
+  setSensitivity(0.5, 1);
+  near(lengths(r)[0], 2 * front);
+  near(lengths(r)[1], tail);
+  const reduced = swipe();
+  assert.ok(reduced.roll < 1 && reduced.spin === 2);
+  setSensitivity(0.5, 0.55);
+  near(lengths(r)[0], 2 * front);
+  near(lengths(r)[1], tail / 0.55);
+  assert.ok(swipe().spin < 1.1 && swipe().roll === reduced.roll);
+  for (const input of [0, NaN, -1, Infinity]) assert.throws(() => setSensitivity(1, input), RangeError);
+  for (const [idx, trick] of tricks.entries()) for (const goofy of [false, true]) {
+    const slow = ride(idx, { goofy, fisheye: true, scale: 225 });
+    slow.pop();
+    slow.lift();
+    near(slow.s.flight.input.spin, trick.spin || 0);
+    near(slow.s.flight.input.roll, trick.roll || 0);
+  }
+  setSensitivity(flickSensitivity, sweepSensitivity);
 }
 
 // Replay the reference strokes at the current sensitivity. This keeps
