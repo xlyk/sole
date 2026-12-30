@@ -1,8 +1,26 @@
-// Only the browser viewport determines how much space the rider can use.
-// A hardware lock is optional. Safari and embedded views can reject it.
+// A hardware lock is optional. Safari and embedded views can reject it
+// even when the fullscreen request itself succeeded.
 export async function landscapeFullscreen() {
   if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
   if (screen.orientation?.lock) await screen.orientation.lock('landscape');
+}
+
+export function fullscreenControls(update) {
+  if (!document.fullscreenEnabled || !document.documentElement.requestFullscreen) return;
+  const refresh = () => {
+    const expanded = !!document.fullscreenElement;
+    for (const id of ['menuFull', 'full']) {
+      const button = document.getElementById(id);
+      button.hidden = false;
+      button.title = expanded ? 'Exit full screen' : 'Full screen';
+      button.setAttribute('aria-label', button.title);
+      const label = button.querySelector('span');
+      if (label) label.textContent = expanded ? 'Exit full screen' : 'Full screen';
+      update(button.querySelector('i'), expanded ? 'collapse' : 'expand');
+    }
+  };
+  document.addEventListener('fullscreenchange', refresh);
+  refresh();
 }
 
 export function requireLandscape(pause, resume) {

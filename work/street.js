@@ -332,7 +332,7 @@ export function streetController({
     tape.results.forEach((r, i) => {
       const b = document.createElement('button');
       b.textContent = pad(i + 1);
-      b.style.left = (100 * r.apex) / length + '%';
+      b.style.left = 'clamp(22px, ' + (100 * r.apex) / length + '%, 100% - 22px)';
       b.title = moveName(r) + ' · Inspect';
       b.onclick = () => jump(i);
       $('instants').append(b);

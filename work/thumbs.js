@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { surface, halfWidth } from './deck.js';
-import { clamp, tricks, placementError, catchGrade } from './motion.js';
+import { clamp, smooth, tricks, placementError, catchGrade } from './motion.js';
 import { stroke, sampleStroke, launchImpulse, scoopReach, sweepReach, flickReach, doubleReach, snapSlant } from './gesture.js';
 
 export const touchDevice = navigator.maxTouchPoints > 0 || matchMedia('(any-pointer: coarse)').matches;
@@ -167,7 +167,12 @@ function room(start, dir) {
   const limit = (x, d, edge) => !d ? Infinity : ((d > 0 ? edge - 10 : 10) - x) / d;
   return Math.max(1, Math.min(limit(start[0], dir[0], innerWidth), limit(start[1], dir[1], innerHeight)));
 }
-function arrow(node, start, dir, len, axis) {
+const hookBend = 0.38;
+// Offset on a unit-length hook, shared by the SVG, thumb and clearance checks.
+function hookOffset([dx, dy], axis, u) {
+  return add([dx * u, dy * u], axis, -4 * hookBend * u * (1 - u));
+}
+function arrow(node, start, dir, len, axis, thumb, progress) {
   const line = $(node);
   line.toggleAttribute('hidden', !len);
   if (!len) return;
@@ -176,8 +181,13 @@ function arrow(node, start, dir, len, axis) {
   len = Math.min(len, room(start, dir));
   const a = add(start, dir, Math.min(21, len * 0.8)), b = add(start, dir, len);
   attr(line, { x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
-  if (node !== 'scoopArrow') return;
+  const pointAt = u => axis ? add(start, hookOffset(dir, axis, u), len) : add(start, dir, u * len);
+  if (thumb) {
+    const [x, y] = pointAt(progress);
+    attr($(thumb), { x, y });
+  }
   if (!axis) {
+    if (node !== 'scoopArrow') return;
     delete line.dataset.midX;
     delete line.dataset.midY;
     line.setAttribute('d', 'M' + a + 'L' + b);
@@ -186,13 +196,13 @@ function arrow(node, start, dir, len, axis) {
   // Quadratic from the pad center with its control point outside the
   // pop pocket. Split off the part inside the pad to keep its ring clear.
   const half = add(start, dir, 0.5 * len);
-  const bend = 0.38 * len;
+  const bend = hookBend * len;
   const control = add(half, axis, -2 * bend);
-  const mid = add(half, axis, -bend);
+  const mid = pointAt(0.5);
   line.dataset.midX = mid[0];
   line.dataset.midY = mid[1];
   const u = Math.min(0.45, 14 / len);
-  const from = add(add(start, dir, u * len), axis, -4 * bend * u * (1 - u));
+  const from = pointAt(u);
   const tangent = add(add(control, dir, 0.5 * u * len), axis, 2 * bend * u);
   line.setAttribute('d', 'M' + from + 'Q' + tangent + ' ' + b);
 }
@@ -200,6 +210,48 @@ function arrow(node, start, dir, len, axis) {
 const feet = ['front', 'back'];
 const snapDir = (g) => unit(add([-g.axis[0], -g.axis[1]], g.heel, snapSlant));
 const flickAngle = 0.92;
+
+// Distance along a ray before it crosses a safe edge or footer button.
+// A swipe can pass through gaps between controls. Only the drawing is constrained.
+function previewRoom([x, y], [dx, dy], space) {
+  const edge = dx ? ((dx > 0 ? space.right : space.left) - x) / dx : Infinity;
+  if (dy <= 0) return Math.max(1, Math.min(edge, dy ? (space.top - y) / dy : Infinity));
+  let limit = Math.min(edge, (space.bottom - y) / dy);
+  const above = (space.footer - y) / dy;
+  if (above >= limit) return Math.max(1, limit);
+  const entry = x + dx * above;
+  for (const { left, right } of space.buttons) {
+    if (entry >= left - 3 && entry <= right + 3) return Math.max(1, above);
+    if (dx > 0 && entry < left) limit = Math.min(limit, (left - 3 - x) / dx);
+    if (dx < 0 && entry > right) limit = Math.min(limit, (right + 3 - x) / dx);
+  }
+  return Math.max(1, limit);
+}
+
+// Repeat a short scoop and a single flick in sync. Derive both strokes
+// from the current stance and camera, just like a ridden varial kickflip.
+function previewSwipes(g, swipes, space) {
+  const { elapsed } = swipes;
+  const t = elapsed % 2;
+  const progress = smooth(t, 0.4, 1.35);
+  const opacity = smooth(t, 0, 0.24) * (1 - smooth(t, 1.36, 1.65));
+  const flick = unit(add(g.axis, g.heel, flickAngle));
+  const slide = g.brushSize * flickReach, hook = g.size * scoopReach;
+  const flickLength = Math.min(slide, previewRoom(g.start, flick, space));
+  let scoopLength = Math.min(hook, previewRoom(g.tail, g.heel, space));
+  // Check the curved part too when the hook reaches the bottom row.
+  if (g.tail[1] + g.heel[1] * scoopLength > space.footer) {
+    for (let i = 1; i < 16; i++) {
+      const offset = hookOffset(g.heel, g.axis, i / 16);
+      scoopLength = Math.min(scoopLength, previewRoom(g.tail, offset, space));
+    }
+  }
+  swipes.fit(flickLength < slide - 1 || scoopLength < hook - 1);
+  arrow('previewFlick', g.start, flick, flickLength, null, 'flickPrint', progress);
+  arrow('previewScoop', g.tail, g.heel, scoopLength, g.axis, 'scoopPrint', progress);
+  for (const id of ['flickPrint', 'scoopPrint']) $(id).style.opacity = opacity;
+  $('swipeDemo').style.opacity = 1 - smooth(elapsed, 3.65, 4);
+}
 // A critically damped response to a moving target. Solve the spring in
 // seconds so that pressure changes feel the same at 30, 60 and 120 Hz.
 function follow(track, target, dt, frequency, limit = Infinity) {
@@ -233,6 +285,7 @@ function ring(id, p, planted, scale) {
 }
 
 export function boardControls(s, hooks) {
+  const space = hooks.guideSpace ?? { top: 0, bottom: Infinity };
   let g,
     tail,
     front,
@@ -251,6 +304,12 @@ export function boardControls(s, hooks) {
   const control = { engaged: false, steer: 0 };
   const contacts = { front: null, back: null };
   const active = () => !!(tail || front || unloading);
+  function invalidate() {
+    // The next rendered frame supplies new positions and directions.
+    // A tap between frames must never use the previous board's targets.
+    g = null;
+    $('thumbPads').toggleAttribute('hidden', true);
+  }
   const phase = () => hooks.phase();
   const ready = () => phase() === 'air' && !!s.flight?.ready && !s.miss;
   const launchHeld = () => !!(launchTail || launchFront);
@@ -381,7 +440,7 @@ export function boardControls(s, hooks) {
     } else if (phase() === 'air') {
       plant(e.pointerId, p);
     } else {
-      const f = dist(p, g.start),
+      const f = dist(p, g.guideStart ?? g.start),
         b = dist(p, g.tail);
       const near = Math.max(39, g.half * 1.46);
       if (!tail && b < f && (b <= near || (onBoard(p, g) && along(p, g.mid, g.axis) < -0.14 * g.length))) {
@@ -656,11 +715,13 @@ export function boardControls(s, hooks) {
     const side = s.nollie ? (s.goofy ? -1 : 1) : 0;
     const free = s.free && !hooks.street();
     if (free) {
+      const demo = hooks.swipes?.elapsed >= 0;
       $('thumbArrow').toggleAttribute('hidden', true);
       $('scoopArrow').toggleAttribute('hidden', true);
-      mark('tail', g.tail, !!tail, tail?.snapped ? 'POP' : s.nollie ? 'NOSE' : 'TAIL', side);
-      mark('front', g.start, !!front, s.nollie ? 'BACK' : 'FRONT');
-      $('frontMark').classList.toggle('below', false);
+      mark('tail', g.tail, !!tail, demo ? 'SCOOP' : tail?.snapped ? 'POP' : s.nollie ? 'NOSE' : 'TAIL', side);
+      mark('front', g.start, !!front, demo ? 'FLICK' : s.nollie ? 'BACK' : 'FRONT');
+      $('frontMark').classList.toggle('below', g.start[1] - 52 < space.top);
+      if (demo) previewSwipes(g, hooks.swipes, space);
       return;
     }
     const tr = tricks[s.idx];
@@ -675,11 +736,19 @@ export function boardControls(s, hooks) {
       tail?.snapped ? 'POP' : !snap ? 'OFF' : tr.spin ? 'SCOOP' : 'SNAP',
       side,
     );
-    mark('front', g.start, !!front, !slide ? 'OFF' : tr.roll ? 'FLICK' : 'SLIDE');
-    $('frontMark').classList.toggle('below', dir[1] < -0.62);
-    arrow('thumbArrow', g.start, dir, g.brushSize * slide);
+    // Start long vertical flicks on the opposite edge of the shoe. Keep
+    // the stroke length, direction and sensitivity identical to Free skate.
+    const reach = g.brushSize * slide;
+    const endY = g.start[1] + dir[1] * reach;
+    const maxShift = Math.min(46, g.size * 0.85);
+    const shift = clamp(clamp(endY, space.top, space.bottom) - endY, -maxShift, maxShift);
+    g.guideStart = [g.start[0], g.start[1] + shift];
+    mark('front', g.guideStart, !!front, !slide ? 'OFF' : tr.roll ? 'FLICK' : 'SLIDE');
+    $('frontMark').classList.toggle('below', dir[1] < -0.62 ||
+      (dir[1] < 0.5 && g.guideStart[1] - 52 < space.top));
+    arrow('thumbArrow', g.guideStart, dir, reach);
     const scoop = tr.spin < 0 ? [-g.heel[0], -g.heel[1]] : g.heel;
     arrow('scoopArrow', g.tail, tr.spin ? scoop : snapDir(g), g.size * snap, tr.spin ? g.axis : null);
   }
-  return { down, move, up, update, draw, active, cancel, clearCatch, balance, issue, launchHeld };
+  return { down, move, up, update, draw, active, cancel, invalidate, clearCatch, balance, issue, launchHeld };
 }

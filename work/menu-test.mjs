@@ -43,6 +43,25 @@ try {
   const tap = id => p.locator('#' + id).tap();
   const visible = id => p.locator('#' + id).isVisible();
   const time = () => p.locator('#seek').inputValue().then(Number);
+  const screen = await p.context().newCDPSession(p);
+  async function checkControls(selector, insets) {
+    const issues = await p.evaluate(async ({selector, insets}) => {
+      await Promise.all(document.getAnimations().filter(a => a.animationName === 'reveal').map(a => a.finished));
+      const bad = [];
+      for (const node of document.querySelectorAll(selector)) {
+        const r = node.getBoundingClientRect();
+        const name = node.id || node.textContent || node.title;
+        if (r.width < 44 || r.height < 44) bad.push(name + ' smaller than 44px');
+        if (r.left < insets.left || r.top < 0 ||
+            r.right > innerWidth - insets.right || r.bottom > innerHeight - insets.bottom)
+          bad.push(name + ' outside safe area');
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        if (!node.contains(hit)) bad.push(name + ' blocked by ' + hit?.id);
+      }
+      return bad;
+    }, {selector, insets});
+    assert.deepEqual(issues, [], JSON.stringify(p.viewportSize()) + ' ' + selector);
+  }
   async function checkRideCue(fields) {
     await p.waitForSelector('#thumbPads:not([hidden])');
     const failures = await p.evaluate(ids => {
@@ -177,12 +196,64 @@ try {
     await p.waitForFunction(at=>Number(document.querySelector('#seek').value)>at,at);
   }
   await tap('rideAgain');
-  for (const [width,height] of [[568,320],[667,375],[1024,768],[844,390]]) {
+  // Full-screen and browser-height iPhones, Galaxy and Pixel layouts,
+  // including symmetric cutouts, one-sided Android navigation and a tablet.
+  for (const [width,height,left=0,right=0,bottom=0] of [
+    [568,320], [667,375], [812,303,44,44,21], [852,393,59,59,21], [932,430,59,59,21],
+    [640,360], [740,360], [802,293], [828,308], [915,412,0,30,16], [1024,768], [844,390],
+  ]) {
+    const insets = {left,right,bottom,top:0};
+    await screen.send('Emulation.setSafeAreaInsetsOverride',{insets});
     await p.setViewportSize({width,height});
     await tap('changeMode');
     for (const name of ['practice','street','challenge']) assert.ok(await visible(name));
+    await checkControls('.menuTools button:not([hidden]), #modeChoices button', insets);
+    await tap('menuHelp');
+    await tap('helpTopics button:last-child');
+    assert.ok(await visible('howChallenge'));
+    await checkControls('#helpTopics button, #close', insets);
+    await tap('close');
     await tap('practice');
+    await p.waitForSelector('#thumbPads:not([hidden])');
+    await checkControls('#changeMode, .tools button, #eye, #showSwipes, #choose, #prev, #next, #stance, #play', insets);
+    if (width === 568) {
+      if (await p.locator('#showSwipes').getAttribute('aria-pressed') === 'false') await tap('showSwipes');
+      await p.waitForSelector('#swipeDemo:not([hidden])');
+      assert.equal(await p.locator('#phase').textContent(),'Flick + scoop');
+      // Both prints must leave their own pads in the same visible frame.
+      await p.waitForFunction(() => [['flickPrint','frontPad'], ['scoopPrint','tailPad']].every(([id, pad]) => {
+        const thumb = document.getElementById(id);
+        const ring = document.getElementById(pad);
+        const distance = Math.hypot(thumb.x.baseVal.value - ring.cx.baseVal.value,
+          thumb.y.baseVal.value - ring.cy.baseVal.value);
+        return thumb.getClientRects().length && +getComputedStyle(thumb).opacity > 0.5 && distance > 10;
+      }));
+      await p.waitForSelector('#swipeDemo[hidden]', {state:'attached'});
+      assert.equal(await p.locator('#showSwipes').getAttribute('aria-pressed'),'false');
+      assert.equal(await p.locator('#phase').textContent(),'Two thumbs');
+      // Tap the backdrop directly over First ollie. The same touch must
+      // not click through and start that lesson.
+      const lesson = await p.locator('#lesson').boundingBox();
+      await tap('choose');
+      await p.touchscreen.tap(lesson.x + lesson.width / 2, lesson.y + 10);
+      assert.equal(await visible('trickList'),false);
+      assert.equal(await p.locator('#name').textContent(),'Free skate');
+    } else if (width === 667) {
+      assert.equal(await visible('swipeDemo'), false, 'Returning to Practice repeated the hint');
+      await p.emulateMedia({reducedMotion:'reduce'});
+      await tap('showSwipes');
+      await p.waitForSelector('#swipeDemo:not([hidden])');
+      for (const id of ['flickPrint','scoopPrint']) assert.equal(await visible(id), false);
+      assert.equal(await p.locator('#swipeDemo use[marker-end]:visible').count(), 2);
+      await tap('showSwipes');
+      assert.equal(await visible('swipeDemo'), false);
+      await p.emulateMedia({reducedMotion:'no-preference'});
+    }
+    await tap('graphics');
+    await checkControls('#fisheye, #photo, #skies button, #prints button, #detail button', insets);
+    await tap('graphics');
     await tap('settings');
+    await checkControls('#settingsDone, #nollie, #rates button, #fpsLimit button, #guides, #drawFoot', insets);
     assert.deepEqual(await p.locator('#settingsPanel').evaluate(el =>
       [el.scrollHeight - el.clientHeight, el.scrollWidth - el.clientWidth]),[0,0]);
     if (liveTuning) {
@@ -192,10 +263,29 @@ try {
     }
     await tap('settingsDone');
     for (const edge of ['last','first']) {
-      await tap('choose');
+      if (edge === 'last') await tap('choose');
+      else {
+        // The instruction line is also part of the trick picker's touch target.
+        const r = await p.locator('#tip').boundingBox();
+        await p.touchscreen.tap(r.x + r.width/2, r.y + r.height/2);
+      }
+      await p.locator('#trickList button:first-child').waitFor();
+      await checkControls('#trickList button', insets);
       await tap('trickList button:' + edge + '-child');
       assert.equal(await p.locator('#name').textContent(),edge==='last'?'Double kickflip':'Free skate');
     }
+    await tap('play');
+    await tap('labels button:nth-child(4)');
+    await checkControls('#seek, #labels button, #rideAgain, #loop, #play', insets);
+    await tap('rideAgain');
+    await tap('changeMode');
+    await tap('street');
+    await checkControls('#launch, #runStance, #courses button, #streetRules button', insets);
+    await tap('changeMode');
+    await tap('challenge');
+    await checkRideCue(['name','phase','tip']);
+    await tap('setOpener');
+    await tap('fiveResume');
     console.log('PASS menu and trick targets', width,height);
   }
   await tap('changeMode');
@@ -258,14 +348,16 @@ try {
     const start = advance(2);
     $('practice').click();
     const full = advance(1);
+    const firstHint = !$('swipeDemo').hasAttribute('hidden');
     const transient = advance(9, 30);
     $('seek').value = 613;
     $('seek').dispatchEvent(new Event('input'));
     const duringFlip = advance(50, 30);
     $('rideAgain').click();
     const lower = advance(1, 30);
-    return {start, full, transient, duringFlip, lower};
+    return {start, full, firstHint, transient, duringFlip, lower};
   });
+  assert.equal(widths.firstHint, !!(flickSensitivity && sweepSensitivity), 'First playable Free skate frame');
   assert.equal(widths.start[1],0);
   assert.equal(widths.full[1],1);
   assert.equal(widths.full[0],widths.transient[0]);

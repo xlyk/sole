@@ -23,7 +23,9 @@ Turning upright pauses the current session. Turn sideways again to resume. If yo
 
 **Trick speed** carries over between Practice, Challenge and Street. Open the **Settings** gear and tap a speed before you pop. Tap **Done** to resume. In Street the speed applies from the next pop. During a replay the same gear opens a separate playback speed control. Try **1×** for the quickest catch, **0.5×** to learn the timing, or **0.25×** and **0.1×** to study the rotation. The snap stays responsive. The speed changes both the wait for the grip and how long you have to catch. Street approach speed, rail balance and replay playback are independent.
 
-Practice starts in **Free skate**. Tap the name to choose from eight guides or return to Free skate. The arrows suggest movements. You can land a different trick, see its grade and get a correction for the guide you chose. A wrong trick breaks a Challenge line. A missed catch leaves feedback until your next setup.
+Practice starts in **Free skate**. The first time you enter, translucent arrows show a varial kickflip for four seconds. Flick the lime ring toward your heels while you scoop the white ring in a short hook. Move both thumbs together, lift, then catch. Touch the board to take over immediately. Tap **Show swipes** to replay the hint or **Hide swipes** to stop it. With reduced motion enabled, the arrows appear without moving thumbprints.
+
+Tap **Free skate** to choose from eight guides. Tap the instruction at the top to switch guides or return to Free skate. The arrows suggest movements. You can land a different trick, see its grade and get a correction for the guide you chose. A wrong trick breaks a Challenge line. A missed catch leaves feedback until your next setup.
 
 **For a 360 flip**, choose **Tre flip**. Follow the white arrow in a wide hook while flicking off the heel edge with the other thumb. Use a shorter hook for a varial kickflip. A straight sideways swipe no longer spins the board. With Nollie on, choose **Nollie tre flip** and make the hook around the nose instead.
 
@@ -115,7 +117,7 @@ Open **Settings → Sensitivity** in the mode selector or while skating. Drag ei
 | Flick | Front for a tail pop, rear for Nollie | 0–100 | 50 |
 | Sweep | Rear for a tail pop, front for Nollie | 0–100 | 50 |
 
-At 0, that thumb produces no rotation. Both thumbs still need to move for an ollie. At very low settings some tricks need more swipe distance than the screen allows. The browser remembers your changes on this device when local storage is available. Catch timing for a given rotation and trick speed stay the same.
+At 0, that thumb produces no rotation. Both thumbs still need to move for an ollie. **Show swipes** needs both sliders above 0. If a stroke would extend past a control or the screen edge, the preview suggests raising sensitivity. Your saved settings stay in effect until you change them. The browser remembers your changes on this device when local storage is available. Catch timing for a given rotation and trick speed stay the same.
 
 To set the build defaults, edit `flickSensitivity` and `sweepSensitivity` in [controls.config.js](controls.config.js) as fractions from 0 to 1 (0.50 displays as 50) and run `npm run build`. Set `liveTuning` to `false` before building a fixed release. That build omits the tuning panel and ignores previously saved adjustments.
 
@@ -153,9 +155,9 @@ Run `npm run test:logic` for deterministic input, poses, timing, signed spin and
 
 Use `node touch-test.mjs --nollie` for nose pops, flicks, curved tre flips and Challenge calls. Add `--fisheye` to check both stances in the rolling view. Run `node street-test.mjs --nollie` for all three routes and replay and `node trace-test.mjs --nollie` for the two shoe paths.
 
-Use `node touch-test.mjs --free` for different catches with the same stroke, combinations outside the guides and missed rotations. Add `--fisheye` to repeat with the wide lens. Use `node touch-test.mjs --lesson` for the first ollie, release, real-time retry, kickflip transfer, muted cues and haptic event checks. Use `--coaching` for specific corrections, including the right catch on the wrong trick. Use `node street-test.mjs creative` for Own line, separate bests and replays.
+Use `node touch-test.mjs --free` to follow the two preview arrows with touch input, catch the varial kickflip, and test different catches with the same stroke, combinations outside the guides and missed rotations. Add `--fisheye` to repeat with the wide lens. Use `node touch-test.mjs --lesson` for the first ollie, release, real-time retry, kickflip transfer, muted cues and haptic event checks. Use `--coaching` for specific corrections, including the right catch on the wrong trick. Use `node street-test.mjs creative` for Own line, separate bests and replays.
 
-Run `node menu-test.mjs` for the desktop QR, rotate prompt, mid-session pauses, mode changes, landscape layouts and graphics scaling.
+Run `node menu-test.mjs` for the desktop QR, rotate prompt, mid-session pauses, mode changes, swipe hint timeout and graphics scaling. It checks touch targets and safe areas across 12 landscape viewports in Chrome, including iPhone and Android sizes with browser bars, display cutouts and gesture areas.
 
 Run `node touch-test.mjs` with Chrome installed for both stances on landscape phones, including the two strokes, held or cancelled inputs, one-foot catches, misses and a five-trick line. Use `--quick` for a shorter check or `--line` for the demo, tre flips and the Challenge line. Run `node street-test.mjs touch` for two obstacles with real Chrome touch events and `node street-test.mjs balance` for grinds and manuals. Add `--full-speed` to the balance test to select 1× from Settings. These use Chrome mobile emulation. Run `node catch-test.mjs` for catch geometry, foot planting and timing at 30, 60 and 120 Hz.
 

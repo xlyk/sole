@@ -39,9 +39,9 @@
 }
 #streetBase {
   position: absolute;
-  bottom: max(var(--bottom), 5.6vh);
-  left: var(--pad);
-  right: var(--pad);
+  bottom: max(var(--bottom), 4.8dvh);
+  left: var(--left);
+  right: var(--right);
 }
 #runHUD h1,
 #award b,
@@ -128,7 +128,7 @@
   width: 16px;
 }
 #bestFilm {
-  min-height: 28px;
+  min-height: 44px;
   border: none;
   padding: 3px 0;
   font-size: 12px;
@@ -143,7 +143,9 @@
   justify-content: space-between;
 }
 #routes {
-  width: clamp(410px, 39vw, 780px);
+  flex: 0 0 46%;
+  max-width: 780px;
+  min-width: 0;
 }
 #routes > .row {
   justify-content: space-between;
@@ -159,7 +161,7 @@
 }
 #streetRules button {
   border-radius: 99px;
-  height: 38px;
+  height: 44px;
   padding: 0 16px;
   font-size: 14px;
   font-weight: 760;
@@ -190,6 +192,7 @@
 }
 #courses button {
   flex: 1;
+  min-width: 0;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -215,8 +218,8 @@
     inset 0 0 0 2.5px var(--lime),
     0 4px 20px #0d141439;
 }
-#courses button:hover {
-  transform: translateY(-4px);
+@media (hover: hover) {
+  #courses button:hover { transform: translateY(-4px); }
 }
 #courses button[aria-pressed='true'] b {
   color: var(--lime);
@@ -229,8 +232,9 @@
 }
 #courses span {
   font-size: clamp(19px, 1.62vw, 31px);
-  white-space: nowrap;
-  line-height: 1.09;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.04;
 }
 #courses small {
   font-size: clamp(10px, 0.78vw, 15px);
@@ -240,9 +244,9 @@
 }
 #runScore {
   position: absolute;
-  top: clamp(86px, 12vh, 135px);
-  left: var(--pad);
-  right: var(--pad);
+  top: var(--second-row);
+  left: var(--left);
+  right: var(--right);
   justify-content: space-between;
   align-items: flex-start;
   text-shadow: var(--shadow);
@@ -472,9 +476,13 @@
   }
 }
 #splits {
-  min-width: min(37vw, 610px);
+  min-width: 0;
+  width: min(48%, 610px);
+  flex-shrink: 0;
+  max-height: calc(100dvh - var(--second-row) - var(--bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border-radius: 19px;
-  overflow: hidden;
   background: #0e1516a8;
   backdrop-filter: blur(17px);
 }
@@ -484,6 +492,7 @@
 #splits button {
   width: 100%;
   gap: 14px;
+  min-height: 44px;
   padding: 14px 19px;
   border-bottom: 1px solid #ffffff26;
 }
@@ -492,6 +501,7 @@
 }
 #splits b {
   margin-right: auto;
+  white-space: normal;
   text-align: left;
   line-height: 1.05;
 }
@@ -512,13 +522,16 @@
 #tapeControls {
   margin-top: 22px;
   gap: 20px;
+  align-items: flex-start;
 }
 #filmSeek {
   position: relative;
-  height: 38px;
+  height: 44px;
   flex: 1;
 }
+#filmSeek:has(#instants button) { height: 88px; }
 #stamp {
+  line-height: 44px;
   width: 8em;
   text-align: right;
   white-space: nowrap;
@@ -528,628 +541,126 @@
 }
 #tape {
   width: 100%;
-  height: 28px;
-  margin: 4px 0;
+  height: 44px;
+  touch-action: none;
+  margin: 0;
   accent-color: var(--lime);
   cursor: ew-resize;
 }
 #instants button {
   position: absolute;
-  top: 26px;
+  top: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 4px 6px;
   transform: translateX(-50%);
   color: var(--lime);
   font-size: 12px;
 }
-#runHUD :is(button, input) {
-  touch-action: manipulation;
+
+#streetBase {
+  max-height: calc(100% - var(--second-row) - max(var(--bottom), 4.8dvh));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
-#trickList {
-  max-height: calc(100vh - 338px);
-  overflow: auto;
-}
-#choose.long {
-  font-size: clamp(36px, 4.3vw, 80px);
-}
-@media (max-width: 1100px) {
-  .tools {
-    gap: 6px;
-  }
-  .location,
-  #help span {
-    display: none;
-  }
-  #help {
-    padding: 0;
-  }
-  #routes {
-    width: 39vw;
-    min-width: 365px;
-  }
-  #courses button {
-    padding: 10px;
-    aspect-ratio: 1;
-  }
-  #courses span {
-    font-size: 17px;
-  }
-  #runHUD .hero h1 {
-    font-size: clamp(63px, 7.9vw, 89px);
-  }
+#runHUD .hero { min-width: 0; }
+#runHUD .hero .row { flex-wrap: wrap; }
+#runHUD #routes > .row { gap: 6px; }
+#lineMenu, #runEnd { pointer-events: auto; }
+#runHUD .hero h1 { overflow-wrap: anywhere; }
+#holdRun { height: var(--tap); }
+@media (max-width: 1100px), (max-height: 560px) {
+  #streetBase { bottom: var(--bottom); max-height: calc(100% - var(--second-row) - var(--bottom)); }
+  #runHUD .super { font-size: 11px; gap: 10px; margin-bottom: 7px; }
+  #runHUD .hero h1 { font-size: clamp(34px, min(7.6vw, 13dvh), 78px); }
   #runHUD .hero p {
-    font-size: 14px;
-    max-width: 28em;
+    font-size: clamp(12px, 1.58vw, 15px);
+    margin: 7px 0 13px;
+    line-height: 1.36;
+    max-width: 29em;
   }
-  #runHUD #actionPad {
-    gap: 15px;
+  #runHUD .launch, #runHUD .minor {
+    min-width: 0; height: var(--tap); padding: 0 15px;
+    font-size: 14px; gap: 7px;
   }
-  #runHUD #hit {
-    min-width: 138px;
-    padding: 0 18px;
-  }
+  #runHUD .row, #lineMenu, #runEnd { gap: 8px; }
+  #routes { flex-basis: 45%; }
+  #routes > .row { margin-bottom: 7px; }
+  #streetRules button { padding-inline: 13px; font-size: 13px; }
+  #bestFilm { font-size: 12px; gap: 5px; white-space: normal; line-height: 1.17; text-align: right; }
+  #courses { gap: 6px; }
+  #courses button { padding: 8px; gap: 3px; border-radius: 12px; aspect-ratio: 1.13; }
+  #courses b { font-size: clamp(17px, 2.2vw, 23px); }
+  #courses span { font-size: clamp(15px, 1.9vw, 19px); }
+  #runTag { display: none; }
+  #totalPoints { font-size: 32px; }
+  #combo { font-size: 17px; margin-left: 6px; }
+  #award b { font-size: 40px; }
+  #award span { font-size: 14px; }
+  #splits button { padding: 5px 10px; font-size: 12px; gap: 7px; }
+  #splits svg { display: none; }
+  #replayPanel h1 { font-size: clamp(26px, 4vw, 42px); }
+  #filmDetail { margin-top: 5px; font-size: 12px; }
+  #tapeControls { margin-top: 5px; gap: 14px; }
+  #stamp { font-size: 12px; }
 }
-@media (max-width: 855px) {
-  #full {
-    display: none;
-  }
-  #brand > svg {
-    width: 82px;
-  }
-  #trickCall {
-    max-width: 39%;
-  }
-  #runHUD .hero p {
-    max-width: 23em;
-  }
-  #runHUD .launch {
-    min-width: 140px;
-    height: 47px;
-    font-size: 14px;
-    padding: 0 17px;
-  }
-  #runHUD .launch kbd {
-    display: none;
-  }
-  #runHUD .minor {
-    font-size: 13px;
-    min-height: 39px;
-    padding: 8px 13px;
-  }
-  #runHUD #actionPad {
-    width: 56%;
-    gap: 14px;
-  }
-  #runHUD #hit {
-    min-width: 94px;
-  }
-  #runHUD #lineTrick {
-    font-size: 37px;
-  }
-  #measure {
-    font-size: 11px;
-  }
-  #courses button {
-    padding: 9px;
-  }
-  #routes {
-    min-width: 335px;
-  }
-  #trickList {
-    max-height: calc(100vh - 280px);
-  }
+@media (max-width: 740px) {
+  #runHUD .super { font-size: 10px; gap: 8px; letter-spacing: .08em; }
+  #runHUD .launch, #runHUD .minor { padding-inline: 12px; font-size: 13px; gap: 5px; }
+  #runHUD .row { gap: 6px; }
+  #routes { flex-basis: 46%; }
+  #streetRules button { padding-inline: 9px; font-size: 12px; }
+  #bestFilm i, #replayPOV i, #stamp { display: none; }
+  #courses { gap: 4px; }
+  #courses button { padding: 7px; aspect-ratio: .83; }
+  #courses b { top: 8%; }
+  #courses span { font-size: 14px; }
+  #runEnd .hero .row .minor i { display: none; }
+  #splits button { gap: 5px; }
+  #landings { gap: 4px; }
+  #landings b { width: 10px; height: 7px; }
 }
-@media (max-width: 730px) {
-  #brand > svg {
-    width: 68px;
-  }
-  #runHUD .hero p {
-    margin: 9px 0 16px;
-  }
-  #runHUD .hero h1 {
-    font-size: 53px;
-  }
-  #runHUD .super {
-    font-size: 10px;
-    gap: 9px;
-    margin-bottom: 8px;
-  }
-  #meetNo {
-    letter-spacing: 0.06em;
-  }
-  #runHUD .row {
-    gap: 8px;
-  }
-  #routes {
-    min-width: 288px;
-  }
-  #courses button {
-    padding: 7px;
-    aspect-ratio: 0.84;
-  }
-  #courses span {
-    font-size: 15px;
-  }
-  #courses b {
-    font-size: 19px;
-  }
-  #runHUD .minor {
-    padding: 7px 10px;
-  }
-  #runHUD #hit {
-    min-width: 78px;
-  }
-  #railRide h1 {
-    font-size: 32px;
-  }
-  #runScore {
-    top: 74px;
-  }
-  #splits button {
-    gap: 6px;
-    padding: 12px;
-    font-size: 12px;
-  }
-  #splits svg {
-    display: none;
-  }
-  #choose.long {
-    font-size: 32px;
-  }
+@media (max-height: 310px) {
+  #runHUD .hero p { margin: 5px 0 8px; }
+  #courses button { max-height: 98px; }
+  #runHUD .hero h1 { font-size: 34px; }
 }
-@media (max-width: 618px) {
-  header {
-    justify-content: space-between;
-  }
-  #brand {
-    display: none;
-  }
-  #sound {
-    display: flex;
-  }
-  #lineMenu,
-  #railRide,
-  #runEnd {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 24px;
-  }
-  #routes {
-    width: auto;
-    min-width: 0;
-  }
-  #routes > .row {
-    min-height: 16px;
-    margin-bottom: 6px;
-  }
-  #courses button {
-    aspect-ratio: 1.35;
-    min-height: 77px;
-  }
-  #courses b {
-    font-size: 16px;
-    top: 8%;
-  }
-  #courses span {
-    font-size: 16px;
-  }
-  #runHUD .hero p {
-    font-size: 13px;
-  }
-  #runHUD .hero h1 {
-    font-size: clamp(45px, 12.8vw, 80px);
-  }
-  #runHUD .micro {
-    font-size: 10px;
-  }
-  #streetBase {
-    bottom: max(24px, env(safe-area-inset-bottom));
-  }
-  #runHUD #actionPad,
-  #trickCall {
-    width: 100%;
-    max-width: 100%;
-  }
-  #trickCall {
-    position: relative;
-  }
-  #switchMove {
-    margin-top: 9px;
-    font-size: 12px;
-    height: 28px;
-  }
-  #runHUD #lineTrick {
-    font-size: 37px;
-  }
-  #balKeys button {
-    font-size: 13px;
-    min-width: 42px;
-    height: 45px;
-    gap: 2px;
-  }
-  #runHUD #hit {
-    min-width: 93px;
-  }
-  #objective {
-    margin-bottom: 4px;
-  }
-  #railRide {
-    gap: 13px;
-  }
-  #runHUD .hero .row {
-    flex-wrap: wrap;
-  }
-  .inRun .grade {
-    background: linear-gradient(#12181d6e, transparent 30%, #080c0f5a 47%, #070a0eeb 78%);
-  }
-  #runScore {
-    top: 73px;
-  }
-  #totalPoints {
-    font-size: 40px;
-  }
-  #combo {
-    font-size: 18px;
-  }
-  .rightStats {
-    gap: 11px;
-  }
-  #gauge {
-    margin: 11px 0 8px;
-  }
-  #filmMove {
-    font-size: 36px !important;
-  }
-  #filmDetail {
-    font-size: 12px;
-  }
-  #stamp {
-    display: none;
-  }
-  #tapeControls {
-    gap: 10px;
-    margin-top: 15px;
-  }
-  #replayPanel > .row {
-    align-items: flex-start;
-  }
-  #replayPOV i {
-    display: none;
-  }
-  #splits {
-    order: -1;
-  }
-  #splits button {
-    padding: 8px 12px;
-  }
-  #endTitle {
-    font-size: 46px !important;
-  }
-  #choose.long {
-    font-size: clamp(22px, 6.9vw, 34px);
-  }
-  #trickList {
-    max-height: calc(100vh - 303px);
-  }
+@media (max-width: 550px) {
+  #runHUD .launch, #runHUD .minor { padding-inline: 9px; font-size: 12px; }
+  #runHUD .launch i, #runStance i, #runHUD #meetNo { display: none; }
+  #runHUD .hero h1 { font-size: 30px; }
+  #courses button { padding: 6px; aspect-ratio: .72; }
+  #courses span { font-size: 12px; }
 }
-@media (max-width: 400px) {
-  #sound {
-    display: none;
-  }
-  #runHUD .hero .row {
-    gap: 5px;
-  }
-  #runHUD .minor {
-    padding: 7px 9px;
-  }
-  #courses button {
-    border-radius: 10px;
-  }
-  #courses span {
-    font-size: 14px;
-  }
-  #runHUD .launch {
-    min-width: 103px;
-    padding: 0 15px;
-    gap: 7px;
-  }
-  #runHUD .hero p {
-    font-size: 12px;
-  }
-}
-@media (max-height: 540px) {
-  #streetBase {
-    bottom: 16px;
-  }
-  #runScore {
-    top: 63px;
-  }
-  #runHUD .super {
-    margin-bottom: 6px;
-  }
-  #runHUD .hero h1 {
-    font-size: 45px;
-  }
-  #runHUD .hero p {
-    font-size: 12px;
-    margin: 7px 0 12px;
-  }
-  #runHUD .launch {
-    height: 40px;
-  }
-  #routes {
-    min-width: 300px;
-  }
-  #courses button {
-    aspect-ratio: 1.3;
-  }
-  #courses span {
-    font-size: 15px;
-  }
-  #courses b {
-    font-size: 17px;
-  }
-  #runHUD #lineTrick {
-    font-size: 34px;
-  }
-  #award {
-    top: 22%;
-  }
-  #award b {
-    font-size: 42px;
-  }
-  #splits button {
-    padding: 8px 12px;
-  }
-  #runHUD #actionPad {
-    gap: 10px;
-  }
-  #trickList {
-    max-height: calc(100vh - 170px);
-    min-width: 193px;
-  }
-  #trickList button {
-    padding: 5px 10px;
-    font-size: 12px;
-  }
-  #switchMove {
-    margin-top: 7px;
-  }
-  #runTag {
-    display: none;
-  }
-  #totalPoints {
-    font-size: 31px;
-  }
-  #filmDetail {
-    margin-top: 4px;
-  }
-}
-.drawing #eye,
-.drawing .transport {
-  display: none !important;
-}
-.drawing #ride {
-  cursor: crosshair;
-}
-.drawing #tools {
-  top: 45%;
-}
+
+.drawing #eye, .drawing .transport { display: none; }
+.drawing #ride { cursor: crosshair; }
 #trackInstructions {
   position: absolute;
-  top: clamp(92px, 12vh, 160px);
-  left: var(--pad);
+  top: var(--second-row);
+  left: var(--left);
+  max-width: min(330px, 50vw - var(--left));
   display: flex;
   align-items: center;
-  gap: 16px;
-  background: #0a1015b8;
+  flex-wrap: wrap;
+  gap: 7px;
+  background: #0a1015d6;
   border: 1px solid #ffffff2e;
-  backdrop-filter: blur(16px);
-  border-radius: 18px;
-  padding: 15px 18px;
+  border-radius: 16px;
+  padding: 11px;
 }
-#trackInstructions.right {
-  left: auto;
-  right: max(var(--pad), env(safe-area-inset-right));
-}
-#traceVerb {
-  color: var(--lime);
-}
-#trackInstructions b,
-#trackInstructions small {
-  display: block;
-  margin-top: 5px;
-  font-size: 14px;
-}
-#trackInstructions small {
-  font-size: 12px;
-  word-spacing: 3px;
-  color: #eff2f5c7;
-  font-variant-numeric: tabular-nums;
-}
-#traceAgain {
-  height: 36px;
-  padding: 0 14px;
-  background: #fff2;
-  font-size: 12px;
-}
-#traceAgain:hover {
-  background: #fff4;
-}
-.drawing .info {
-  margin-bottom: 0;
-}
-.drawing #trickList {
-  max-height: calc(100vh - 260px);
-}
-@media (max-width: 730px), (max-height: 540px) {
-  #trackInstructions {
-    top: 64px;
-    padding: 10px 12px;
-    border-radius: 13px;
-  }
-  #trackInstructions b {
-    font-size: 11px;
-  }
-  #trackInstructions small,
-  #traceVerb {
-    font-size: 10px;
-  }
-  #traceAgain {
-    height: 30px;
-    width: auto;
-  }
-  #tools {
-    gap: 11px;
-  }
-}
-@media (max-height: 540px) {
-  #tools {
-    top: 47%;
-  }
-  .drawing #trickList {
-    max-height: calc(100vh - 144px);
-  }
-  #trackInstructions {
-    top: 62px;
-    padding: 7px 10px;
-    gap: 8px;
-  }
-  .drawing #tracePrompt {
-    max-width: 155px;
-  }
-}
-#visuals {
-  width: min(286px, calc(100vw - 38px));
-  overscroll-behavior: contain;
-  touch-action: pan-y;
-}
-#skies button:nth-child(4) i {
-  background: linear-gradient(#0a133a, #39739a 60%, #e19350 61%, #12344b 78%, #437692);
-}
-#prints {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px;
-  margin-bottom: 17px;
-}
-#prints button {
-  background: #ffffff0c;
-  padding: 6px 10px;
-  min-width: 0;
-}
-#prints canvas {
-  width: 100%;
-  height: auto;
-  display: block;
-}
-#prints button:hover {
-  background: #ffffff22;
-}
-#prints button.active {
-  box-shadow: inset 0 0 0 1.5px var(--lime);
-  background: #ffffff14;
-}
-@media (max-height: 600px) {
-  #skies {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2px;
-  }
-  #skies button {
-    font-size: 12px;
-    gap: 6px;
-    padding: 6px;
-  }
-  #skies button i {
-    width: 21px;
-    height: 15px;
-  }
-  #skies,
-  #prints {
-    margin-bottom: 9px;
-  }
-}
-
-@media (max-width: 360px), (max-height: 480px) {
-  #runHUD.thumbRide #lineMenu .hero .row {
-    gap: 5px;
-  }
-  #runHUD.thumbRide #lineMenu .launch {
-    min-width: 100px;
-    padding-inline: 11px;
-    gap: 6px;
-  }
-  #runHUD.thumbRide #lineMenu #runStance {
-    padding-inline: 9px;
-    gap: 5px;
-  }
-}
-
-/* Keep the line name and instructions above the route controls
-   on small phones rotated sideways. */
-@media (max-width: 660px) and (max-height: 490px) {
-  #runHUD.thumbRide #lineMenu {
-    flex-direction: row;
-    align-items: flex-end;
-    gap: 10px;
-  }
-  #runHUD.thumbRide #lineMenu .hero {
-    min-width: min(265px, 49vw);
-  }
-  #runHUD.thumbRide #routes {
-    width: 46%;
-    min-width: 0;
-  }
-  #runHUD.thumbRide #courses {
-    gap: 4px;
-  }
-  #runHUD.thumbRide #courses button {
-    aspect-ratio: 0.77;
-    min-width: 0;
-    padding: 6px;
-  }
-  #runHUD.thumbRide #courses span {
-    font-size: 13px;
-    white-space: normal;
-  }
-  #runHUD.thumbRide #routes .micro {
-    letter-spacing: 0.06em;
-  }
-}
-@media (max-width: 960px), (max-height: 540px) {
-  #streetRules button {
-    height: 34px;
-    padding-inline: 11px;
-    font-size: 12px;
-  }
-  #runHUD #routes > .row { gap: 6px; }
-  #routes #bestFilm {
-    padding: 0;
-    font-size: 12px;
-    text-align: right;
-    min-height: 36px;
-    line-height: 1.2;
-  }
-}
-@media (max-width: 700px) {
-  #routes #bestFilm i { display: none; }
-  #streetRules button { padding-inline: 8px; }
-}
-@media (max-width: 540px), (max-height: 300px) {
-  #runHUD.thumbRide #lineMenu .hero h1 { font-size: 34px; }
-  #runHUD.thumbRide #lineMenu .hero p {
-    font-size: 11px;
-    line-height: 1.25;
-    margin: 7px 0;
-  }
-  #runHUD.thumbRide #lineMenu .hero .row { flex-wrap: nowrap; }
-  #runHUD.thumbRide #lineMenu .launch,
-  #runHUD.thumbRide #lineMenu #runStance {
-    min-width: 0;
-    font-size: 12px;
-    padding-inline: 8px;
-  }
-  #runHUD.thumbRide #lineMenu .launch i { display: none; }
-  #runHUD.thumbRide #courses button { aspect-ratio: 0.82; }
-  #runHUD.thumbRide #courses span { font-size: 10px; }
+#trackInstructions.right { left: auto; right: var(--right); max-width: min(330px, 50vw - var(--right)); }
+#traceVerb { color: var(--lime); }
+#trackInstructions b, #trackInstructions small { display: block; margin-top: 3px; font-size: 14px; }
+#trackInstructions small { font-size: 12px; word-spacing: 3px; color: #eff2f5c7; font-variant-numeric: tabular-nums; }
+#trackInstructions button { padding-inline: 11px; font-size: 13px; }
+#traceExit { background: var(--lime); color: var(--ink); }
+#traceFoot { color: var(--lime); }
+@media (max-height: 560px), (max-width: 960px) {
+  #trackInstructions { padding: 7px; gap: 5px; }
+  #trackInstructions > div { flex-basis: 100%; }
+  #trackInstructions b { font-size: 12px; }
+  #trackInstructions small { font-size: 11px; }
+  #trackInstructions button { font-size: 12px; padding-inline: 9px; }
 }

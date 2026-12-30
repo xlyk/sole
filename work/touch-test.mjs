@@ -573,6 +573,33 @@ async function check(width, height, nativeStance) {
     const goofy = nativeStance === 'Goofy';
     if (!(await text('#stance')).includes(nativeStance)) await tap('#stance');
     await freePads();
+    label = 'swipe-preview';
+    const hintActive = () => page.locator('#showSwipes').getAttribute('aria-pressed');
+    if (await hintActive() === 'true') await tap('#showSwipes');
+    await tap('#showSwipes');
+    await waitUntil(() => document.querySelector('#swipeDemo:not([hidden])') &&
+      document.querySelector('#previewScoop').dataset.midX && document.querySelector('#frontMark text').textContent === 'FLICK');
+    // Take both strokes directly from the hint, including the bend of
+    // the scoop. The very first real contact must clear the overlay.
+    const [tail, front] = await freePads();
+    const [mid, end, flick] = await page.evaluate(() => {
+      const read = (id, x, y) => [x,y].map(k => +document.getElementById(id).getAttribute(k));
+      return [read('previewScoop','data-mid-x','data-mid-y'), read('previewScoop','x2','y2'),
+        read('previewFlick','x2','y2')];
+    });
+    await down(tail, front);
+    assert.equal(await hintActive(), 'false');
+    assert.equal(await page.locator('#swipeDemo').isVisible(), false);
+    await move(point(1, ...mid), point(2, (front.x + flick[0]) / 2, (front.y + flick[1]) / 2));
+    await move(point(1, ...end), point(2, ...flick));
+    await up();
+    targetPass = [1,1];
+    await catchBoard('landed', 'front', false);
+    await progress(980);
+    assert.equal(await text('#name'), 'Varial kickflip');
+    assert.match(await text('#phase'), /Perfect|Clean/);
+    console.log('PASS', size, label, 'flick and scoop together, caught varial kickflip');
+    await freePads();
     await capture('free');
     const first = goofy ? 'front' : 'tail';
     // Use only the two neutral contact positions. No tutorial arrow or trick ID.

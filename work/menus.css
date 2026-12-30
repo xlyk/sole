@@ -10,11 +10,12 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
   --inset: clamp(18px, 2.25vw, 42px);
   position: fixed;
   inset: 0;
+  height: 100dvh;
   isolation: isolate;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
-  padding: max(5.4vh, env(safe-area-inset-top)) max(var(--edge), env(safe-area-inset-right))
-           max(6.4vh, env(safe-area-inset-bottom)) max(var(--edge), env(safe-area-inset-left));
+  padding: max(5.4dvh, var(--top)) max(var(--edge), var(--right))
+           max(6.4dvh, var(--bottom)) max(var(--edge), var(--left));
   background: radial-gradient(ellipse at 25% -50%, #303437 0%, #141719 54%, #0b0d0e 100%);
 }
 #modeMenu::before {
@@ -53,7 +54,7 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
   background: #ffffff08;
   border: 1px solid #ffffff3d;
 }
-#menuSound { padding: 0; }
+#menuSound, #menuFull { padding: 0; }
 .menuHead {
   gap: 14px;
   padding: clamp(22px, 6.1vh, 100px) 0 clamp(15px, 2.4vh, 40px);
@@ -63,7 +64,7 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
   text-transform: uppercase; letter-spacing: .16em;
 }
 .menuHead h1 { display: flex; align-items: center; gap: 12px; }
-.menuHead h1::before, .menuHead::after, #changeMode::after {
+.menuHead h1::before, .menuHead::after {
   content: ''; display: block;
 }
 .menuHead h1::before {
@@ -80,12 +81,15 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
 }
 #modeChoices button {
   --cut: clamp(16px, 2vw, 36px);
-  --arrow: clamp(36px, 3.45vw, 65px);
   position: relative; isolation: isolate;
   background: #22282a;
   padding: var(--inset);
-  align-items: end;
-  justify-content: space-between;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 1fr auto auto;
+  gap: clamp(5px, 1dvh, 14px) 4px;
+  align-items: center;
   text-align: left;
   white-space: normal;
   clip-path: polygon(0 0, calc(100% - var(--cut)) 0,100% var(--cut), 100% 100%, 0 100%);
@@ -105,7 +109,7 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
 #modeChoices button::before {
   z-index: 0;
   background: linear-gradient(150deg, #090b0d6e, transparent 28%),
-    linear-gradient(0deg, #080b0efc, #0a0e12c9 16%, #080b1133 43%, transparent 58%);
+    linear-gradient(0deg, #070b0efc, #070b0ec9 21%, transparent 62%);
   pointer-events: none;
 }
 #modeChoices button::after {
@@ -124,21 +128,27 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
   transform: skew(-14deg);
   height: .82em; width: .13em;
 }
-.modeCopy { position: relative; display: grid; gap: clamp(8px, 1.25vh, 20px); }
+.modeCopy { display: contents; }
+.modeCopy strong, .modeCopy > span, .go { position: relative; }
 .modeCopy strong {
-  font: italic 900 clamp(32px, 5.05vw, 120px)/.94 Barlow, Impact, sans-serif;
-  letter-spacing: -.015em; text-transform: uppercase;
+  grid-area: 2 / 1;
+  font: italic 900 min(4.65vw, 11dvh)/.98 Barlow, Impact, sans-serif;
+  font-size: min(19cqi, 12dvh);
+  letter-spacing: -.015em;
+  text-transform: uppercase;
 }
 .modeCopy > span {
-  font-weight: 570;
-  color: #e0e1e2;
-  font-size: clamp(12px, 1.15vw, 24px);
-  line-height: 1.23;
+  grid-area: 3 / 1 / 4 / -1;
+  font-weight: 580;
+  color: #f2f3f5;
+  font-size: clamp(11px, 1.52vw, 22px);
+  font-size: clamp(11px, 6cqi, 22px);
+  line-height: 1.24;
 }
 .go {
-  position: absolute;
-  right: var(--inset);
-  bottom: calc(var(--inset) + clamp(23px, 1.6vw + 1.25vh, 52px) + .45vw);
+  grid-area: 2 / 2;
+  --arrow: clamp(24px, 4vw, 65px);
+  --arrow: min(16cqi, 11dvh);
   height: var(--arrow);
   width: var(--arrow);
   border-radius: 50%;
@@ -158,180 +168,45 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
   #modeChoices button:hover::after { box-shadow: inset 0 0 0 2px var(--lime); }
   .menuTools button:hover { background: #ffffff20; }
 }
-#modeChoices button:active { transform: scale(.982); }
-@media (max-width: 900px), (max-height: 540px) {
-  #modeMenu { --edge: 3.4vw; --inset: 1.85vw; --gutter: 1.4vw; }
+#modeChoices button:active { scale: .982; }
+#modeChoices button[aria-current]::after,
+#modeChoices button.pending::after { box-shadow: inset 0 0 0 2px var(--lime); }
+@media (max-width: 900px), (max-height: 560px) {
+  #modeMenu { --edge: 3vw; --inset: clamp(9px, 1.72vw, 19px); --gutter: 1.35vw; }
   .menuTools { gap: 7px; }
-  .menuTools button { min-width: 42px; height: 42px; padding: 0; }
-  .menuTools span { display: none; }
-  #modeChoices button { --arrow: 4.6vw; }
+  .menuTools button { min-width: var(--tap); height: var(--tap); font-size: 13px; gap: 7px; }
+  .menuTools button:has(span) { padding-inline: 13px; }
 }
-@media (orientation: landscape) and (max-height: 560px) {
-  #modeMenu { padding-block: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-bottom)); }
-  .menuHead { padding: 1.7vh 0 2.6vh; }
-  .menuHead h1 { font-size: 10px; gap: 9px; }
-  .menuHead h1::before { height: 11px; }
-  .wordmark > svg { width: clamp(92px, 14vw, 145px); }
-  .pier { font-size: 10px; height: 18px; }
-  .menuTools button { min-width: 37px; height: 37px; }
-  .modeCopy > span { font-size: clamp(10px, 1.55vw, 14px); }
-  .modeCopy { gap: 5px; }
-  .modeCopy strong { font-size: min(5.25vw, 11vh); }
-  .go { bottom: calc(var(--inset) + 2.3vw + 7px); }
-  #modeChoices button::before { background: linear-gradient(140deg,#08090b75,transparent 32%), linear-gradient(0deg,#070b0efc,#070b0ebd 22%, transparent 62%); }
-  .serial { font-size: 5.8vh; }
+@media (max-height: 560px) {
+  #modeMenu { padding-block: var(--top) var(--bottom); }
+  .menuHead { padding: 1.55dvh 0 2.4dvh; }
+  .menuHead h1 { font-size: 11px; gap: 9px; }
+  .wordmark > svg { width: clamp(90px, 14vw, 145px); }
+  .pier { font-size: 11px; height: 20px; }
+  .serial { font-size: clamp(17px, 5.9dvh, 32px); }
 }
-@media (max-width: 545px) {
+@media (max-width: 730px) {
+  .menuTools #menuSettings span { display: none; }
+  .menuTools #menuSettings { padding: 0; }
+  .pier { font-size: 10px; padding-left: 12px; gap: 5px; }
+  .wordmark { gap: 12px; }
+}
+@media (max-width: 565px) {
   .pier { display:none; }
 }
-
-
-
-/* The mode name doubles as a way back to the selector. */
-#changeMode {
-  padding: 0 17px; font-size: 14px;
-  gap: 9px;
+@media (max-height: 290px) {
+  .menuHead { padding: 2px 0 5px; }
+  #modeMenu { --inset: 10px; }
 }
-#changeMode::after {
-  width: 6px; height: 6px;
-  border: solid #fffe; border-width: 0 1.6px 1.6px 0;
-  transform: translateY(-2px) rotate(45deg); margin-left: 3px;
-}
-#changeMode svg { width: 16px; color: var(--lime); }
-#settings { order: 1; }
-#hud header { justify-content: flex-start; gap: 24px; }
-#hud header .tools { margin-left: auto; }
-#traceExit { padding: 0 15px; background: var(--lime); color: var(--ink); font-size: 13px; }
-#settingsPanel {
-  width: min(92vw,410px); max-height: 90vh; max-height: min(92dvh, calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 14px));
-  border-color: #ffffff25; border-radius: 22px;
-  background: linear-gradient(160deg,#222629,#131618);
-  padding: 22px 24px 12px; overscroll-behavior: contain;
-  box-shadow: 0 18px 80px #0008;
-  scrollbar-width: thin;
-}
-#settingsPanel::backdrop { background: #04070a94; backdrop-filter: blur(5px); }
-#settingsPanel .panelHead { margin-bottom: 23px; }
-#settingsTitle { margin: 0; font-size: 39px; }
-#settingsDone {
-  height: 41px; padding: 0 16px; gap: 8px;
-  font-size: 14px; background: var(--lime); color: var(--ink); border-radius: 60px;
-}
-#settingsDone svg { width: 17px; stroke-width: 2.7; }
-#settingsPanel h2 { font-size: 11px; color: var(--lime); letter-spacing: .12em; }
-#settingsPanel section + section:not([hidden]) {
-  margin-top: 17px; padding-top: 19px; border-top: 1px solid #ffffff24;
-}
-#settingsPanel #soundSettings { padding: 0; margin-top: 6px; }
-#settingsPanel #rollingSpeed { font-size: 12px; color: #d3d6dd; }
-#playbackSettings { display: grid; align-content: start; gap: 14px; }
-#settingsPanel #nollie { min-height: 44px; }
-#nollie[aria-pressed=true] > span { color: var(--lime); }
-#nollie:disabled .slider { opacity: .5; }
-#rates, #fpsLimit {
-  display: grid; grid-template-columns: repeat(4,1fr); gap: 4px;
-  margin-top: 10px; padding: 4px; background:#090d0f80; border-radius: 14px;
-}
-#fpsLimit { grid-template-columns: repeat(3,1fr); }
-#rates button, #fpsLimit button {
-  font-weight: 750; font-size: 15px; height: 41px;
-  font-variant-numeric: tabular-nums;
-  color: #d3d7dd; border-radius: 10px;
-}
-#rates .active, #fpsLimit .active { background: var(--lime); color: var(--ink); }
-#settingsPanel p, .option small {
-  font-size: 13px; font-weight: 520; color: #b9bdc1;
-  line-height: 1.35; display:block; margin: 2px 0 0; white-space: normal;
-}
-#settingsPanel p { margin-top: 9px; }
-#studySettings h2 { margin-bottom: 7px; }
-.option {
-  width: 100%;
-  min-height: 62px;
-  font-size: 16px; font-weight: 770;
-  text-align: left; display: flex; gap: 13px; align-items: center;
-}
-.option > span { flex: 1; }
-.option > i:first-child { color: #c8ccd0; width: 23px; }
-.option[aria-pressed=true] > i:first-child { color: var(--lime); }
-.slider {
-  display: flex; justify-content: flex-start; border-radius: 24px;
-  width: 43px; height: 25px; padding: 3px;
-  background: #54575a; transition: background .16s;
-}
-.slider::after {
-  content: ''; width:19px; height:19px; background: #fff;
-  border-radius: 50%; transition: transform .21s cubic-bezier(.25,.73,.2,1.28);
-}
-[aria-pressed=true] .slider { background: var(--lime); }
-[aria-pressed=true] .slider::after { background: var(--ink); transform: translateX(18px); }
-#filmRate { background: var(--lime); color: var(--ink); min-width: 86px; }
-@media (max-width: 740px), (max-height: 540px) {
-  #hud header { gap: 12px; }
-  #changeMode { font-size: 13px; width: auto; padding-inline: 13px; gap: 7px; }
-  #hud .tools { gap: 6px; }
-  #hud .tools button, #changeMode { min-width: 40px; height: 40px; }
-  #traceExit { height: 32px; width: auto; }
-  #trackInstructions { gap: 8px; max-width: calc(100vw - var(--pad) * 2); }
-  #traceAgain, #traceExit { padding: 0 10px; }
-}
-@media (max-width: 490px) {
-  #hud .tools #sound { display: none; }
-  #hud .tools button { min-width: 42px; height: 42px; }
-  #settingsPanel { padding: 21px 18px 11px; }
-  .option { gap: 11px; }
-  #settingsPanel p, .option small { font-size: 12px; }
-}
-@media (min-width: 470px) and (orientation: landscape) {
-  #settingsPanel[open] {
-    padding: 14px 19px; width: min(94vw, 685px);
-    display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px;
-  }
-  #settingsPanel .panelHead { grid-column: 1/-1; margin: 0; }
-  #settingsTitle { font-size: 32px; }
-  #settingsPanel section + section:not([hidden]) { padding: 0; margin: 0; border: none; }
-  #playbackSettings { grid-column: 1; grid-row: 2 / span 2; }
-  #settingsPanel #studySettings { grid-column: 2; grid-row: 2; }
-  #settingsPanel #soundSettings { margin: 0; grid-column: 2; grid-row: 3; align-self: end; }
-  #settingsPanel #studySettings[hidden] ~ #soundSettings {
-    grid-row: 2 / span 2; align-self: center; flex-direction: column;
-  }
-  #settingsPanel p, .option small { font-size: 12px; }
-  .option { min-height: 57px; gap: 9px; }
-}
-@media (max-width: 720px) {
-  #modeChoices button { --arrow: 4.3vw; }
-  .modeCopy > span { font-size: clamp(10px, 1.68vw, 12px); }
-  .modeCopy strong { font-size: 4.95vw; }
-  .go { bottom: calc(var(--inset) + 2.26vw + 5px); }
-}
-@media (max-width: 545px) {
-  .modeCopy > span { display: none; }
-  .go { bottom: auto; top: var(--inset); }
-  #modeChoices button { --arrow: 6.2vw; }
-  .serial { font-size: 5.3vw; }
-}
-@media (max-height: 410px) {
-  #playbackSettings { gap: 7px; }
-  #rates, #fpsLimit, #settingsPanel p { margin-top: 5px; }
-}
-@media (max-height: 365px) {
-  #settingsPanel #fpsHint, #settingsPanel #rateHint { display: none; }
-}
-@media (max-height: 345px) {
-  #settingsPanel[open] { padding: 9px 15px; gap: 5px 15px; }
-  #playbackSettings { gap: 5px; }
-  #settingsPanel .option, #settingsPanel #studySettings .option { min-height: 45px; }
-  #settingsPanel p, .option small { font-size: 11px; }
-}
-#modeChoices #street::before {
-  background: linear-gradient(145deg,#0a0e197d,transparent 32%),
-    linear-gradient(0deg, #080b0efc,#080b0ecc 19%,#090c1110 52%,transparent 63%);
+@media (max-height: 240px), (max-width: 505px) {
+  .modeCopy > span, #menuHelp span { display: none; }
+  .menuTools #menuHelp { padding: 0; }
 }
 
-
+/* Anchor the stamp below even a multi-line landing cue. */
 #impact {
-  position: absolute; left: 50%; top: 18%;
+  grid-area: 2 / 1 / -1 / -1;
+  position: absolute; left: 50%; top: max(57px, 10dvh);
   transform: translate(-50%, -50%) rotate(-4deg);
   display: grid; justify-items: center;
   pointer-events: none; white-space: nowrap;
@@ -352,14 +227,10 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
   0% { opacity:0; transform: translate(-50%,-20%) scale(.68) rotate(-9deg); }
   15% { opacity:1; transform: translate(-50%,-54%) scale(1.075) rotate(-3deg); }
   30%,76% { opacity:1; transform: translate(-50%,-50%) scale(1) rotate(-4deg); }
-  100% { opacity:0; transform: translate(-50%,-88%) scale(.94) rotate(-4deg); }
-}
-@media (max-height: 490px) {
-  #impact { top: 25%; }
-  #impact span { font-size: 9px; }
+  100% { opacity:0; transform: translate(-50%,-60%) scale(.94) rotate(-4deg); }
 }
 @keyframes reveal {
-  from { opacity: .1; transform: translateY(10px); }
+  from { opacity: .1; transform: translateY(4px); }
   to { opacity: 1; transform: none; }
 }
 @keyframes lock-foot {
@@ -393,110 +264,6 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
 #chain { display:flex; gap: 4px; margin: 4px 0 0 2px; transform: skew(-14deg); }
 #chain i { height: 5px; width: clamp(12px,3.6vw,24px); background:#ffffff50; }
 #chain .lit { background: var(--lime); }
-.touch.live .transport { display: none; }
-.touch:not(.study) #playtools { display: none; }
-@media (max-height: 490px) {
-  #chain { margin-top: 1px; }
-  #readout b#points { font-size: 29px; }
-  .touch #tools { top: max(26%,81px); }
-}
-@media (max-width: 600px) {
-  #choose { justify-self: start; }
-  .touch:not(.study):not(.live):not(.challenge) .transport { display:flex; }
-  .touch:not(.study):not(.live) #play { height: 43px; }
-  .touch:not(.challenge) .cycle { gap: 9px; }
-  .touch:not(.challenge) .cycle button { width: 39px; height: 36px; }
-}
-@media (min-width: 511px) and (orientation: landscape) and (max-height: 520px) {
-  #studySettings .option { min-height: 68px; }
-}
-
-
-/* Keep every choice below the mode button on short phones. */
-@media (max-height: 565px) {
-  #trick #trickList {
-    position: fixed;
-    top: max(63px, calc(env(safe-area-inset-top) + 52px));
-    left: max(var(--pad), env(safe-area-inset-left));
-    bottom: auto;
-    max-height: calc(100dvh - 118px - env(safe-area-inset-top));
-    display: grid;
-    grid-template-columns: repeat(2,minmax(0,1fr));
-    min-width: min(370px, 79vw);
-    gap: 3px;
-    background: #101416fb;
-  }
-  #trickList button {
-    min-height: clamp(36px, 11.5vh, 45px);
-    padding: 5px 12px; font-size: 14px;
-    background: #ffffff08;
-  }
-  #trickList .active { background: #ddff4715; }
-}
-
-.selecting #hud { display:none; }
-
-/* Keep the lesson reachable with either stance and clear of the deck. */
-#lesson {
-  width: auto;
-  white-space: nowrap;
-  position: absolute;
-  top: clamp(62px, 12vh, 112px);
-  left: max(var(--pad), env(safe-area-inset-left));
-  font-size: 12px;
-  color: var(--lime);
-  height: 38px;
-  padding: 0 14px;
-  gap: 8px;
-}
-#learnOllie {
-  font-size: 12px;
-  color: var(--lime);
-  padding: 8px 10px;
-  background: #dfff4510;
-  border-radius: 10px;
-}
-#studySettings .sectionTitle { align-items: center; margin-bottom: 3px; }
-#studySettings h2 { margin: 0; }
-#soundSettings { display: flex; gap: 15px; }
-#soundSettings .option { flex: 1; gap: 7px; }
-#traceFoot {
-  color: var(--lime); height: 36px; font-size: 12px;
-  white-space: nowrap; width: auto; padding: 0 12px;
-}
-#studyCues {
-  position: fixed; inset: 0; width: 100%; height: 100%;
-  pointer-events: none; fill: none; stroke-width: 3px;
-  filter: drop-shadow(0 1px 3px #060708);
-}
-@media (max-height: 380px) {
-  #settingsPanel #studySettings .option { min-height: clamp(44px, 14vh, 52px); }
-  #settingsPanel #soundSettings { gap: 8px; }
-  #audioSetting > i:first-child { display:none; }
-  #traceFoot { height: 30px; padding: 0 9px; }
-}
-@media (max-width: 545px) and (max-height: 360px) {
-  .touch:is(.lesson,.feedback):not(.study):not(.live):not(.challenge) #coach { display: block; }
-  .touch:is(.lesson,.feedback):not(.study):not(.live) .transport { display:none; }
-}
-
-/* A guide is an option in Practice, separate from recognition. */
-#trickList button:first-child {
-  grid-column: 1/-1;
-  justify-content: center;
-  font-weight: 800;
-  border: 1px solid #fff3;
-}
-body:not(.live):not(.challenge) #choose::after {
-  content: '';
-  width: .18em;
-  height: .18em;
-  border: solid var(--lime);
-  border-width: 0 2px 2px 0;
-  transform: rotate(45deg) translateY(-20%);
-  margin-left: .32em;
-}
-#measured { color: white; opacity: .9; font-size: 12px; margin-bottom: 4px; }
 #impact small {
   text-transform: uppercase;
   font-weight: 900;
@@ -506,173 +273,356 @@ body:not(.live):not(.challenge) #choose::after {
   background: #0b0e11;
 }
 #impact span { font-size: clamp(9px, 1.35vh, 13px); }
-@media (max-height: 360px) {
-  #trick #trickList button { min-height: 32px; padding: 3px 10px; }
-  #trick #trickList { padding: 7px; }
-  #impact { top: 23%; }
-  .touch.live #choose.long { max-width: 39vw; font-size: 21px; white-space: normal; }
-}
-
-/* Keep the controls away from the longest guided flicks and sweeps. */
-@media (orientation: landscape) {
-  .touch:not(.study):not(.live) #hud.hasGuide #coach { max-width: 20vw; }
-  .touch:not(.study):not(.live) #hud.hasGuide #choose { font-size: clamp(20px, 3.45vw, 30px); }
-  .touch:not(.study):not(.live) #hud.hasGuide footer { display: block; }
-  .touch:not(.study):not(.live) #hud.hasGuide .info {
-    display: flex !important;
-    justify-content: space-between;
-    align-items: end !important;
-    margin-bottom: 0 !important;
-  }
-  .touch:not(.study):not(.live) #hud.hasGuide #trick { flex-direction: column; }
-  .touch:not(.study):not(.live) #hud.hasGuide .counter :is(b, span, em) { display: none; }
-  .touch:not(.study):not(.live) #hud.hasGuide #choose.long { font-size: max(18px, 2.6vw); }
-  .touch:not(.study):not(.live) #hud.hasGuide .transport {
-    position: absolute;
-    left: 50%;
-    bottom: 0;
-    transform: translateX(-50%);
-  }
-  .touch:not(.study):not(.live) #hud.hasGuide #picker {
-    flex-direction: column;
-    align-items: start;
-    gap: 4px;
-  }
-  .touch:not(.study):not(.live) #hud.hasGuide .cycle { padding-top: 0; }
-}
-@media (min-width: 951px) {
-  .touch:not(.study):not(.live) #hud.hasGuide #play {
-    width: 125px;
-    min-width: 125px;
-    padding-inline: 10px;
-    font-size: 13px;
-  }
-}
-
-/* Above the swipe area, the available width comes from the header itself.
-   Only the name in guided Practice accepts taps. */
-#rideCue { display: none; }
-.touch.drawing #trackInstructions {
-  max-width: calc(50vw - var(--pad));
-}
-@media (max-width: 810px) {
-  .touch.drawing #trackInstructions {
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 6px;
-    padding: 7px 9px;
-  }
-  .touch.drawing #trackInstructions > div { flex-basis: 100%; }
-  .touch.drawing #tracePrompt { max-width: none; }
-}
-.touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #hud header {
-  gap: clamp(8px, 1.5vw, 24px);
-  top: max(8px, 2vh, env(safe-area-inset-top));
-  height: auto;
-  align-items: flex-start;
-}
-.touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #hud header > :is(#changeMode, .tools) {
-  flex-shrink: 0;
-  margin-top: 4px;
-}
-.touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #brand { align-self: center; }
-.touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #rideCue {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  max-width: 590px;
-  margin-inline: auto;
-  align-items: center;
-  grid-template-columns: auto 1fr;
-  gap: 3px 10px;
-  padding: 7px 14px 9px;
-  background: #0b0f13db;
-  border-radius: 14px;
-  box-shadow: inset 0 0 0 1px #ffffff29, 0 3px 12px #0002;
-  pointer-events: none;
-}
-#hud #rideCue #choose { pointer-events: none; }
-.touch.guiding:not(.live) #hud #rideCue #choose {
-  pointer-events: auto;
-  justify-self: start;
-  max-width: none;
-}
-.touch.guiding:not(.live) #hud.hasGuide .transport {
-  left: auto;
-  right: 0;
-  transform: none;
-}
-@media (max-height: 345px) {
-  .touch.guiding #hud.hasGuide footer { bottom: max(6px, env(safe-area-inset-bottom)); }
-  .touch.guiding #hud.hasGuide #play { min-width: 0; height: 38px; padding-inline: 9px; }
-}
-#rideCue :is(#coach, #railRide, #trickCall, #timing, #actionPad) { display: contents; }
-#rideCue :is(#hit, #balKeys, #switchMove) { display: none; }
-#rideCue #picker { margin: 0; }
-#hud #rideCue :is(#choose, #lineTrick) {
-  grid-area: 1 / 1;
-  font: italic 900 clamp(19px, 2.6vw, 28px)/1 Barlow, sans-serif;
-  letter-spacing: 0;
-  text-transform: uppercase;
-  color: var(--lime);
-  margin: 0;
-  padding: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-align: left;
-}
-#hud #rideCue #lineTrick.longMove { font-size: clamp(16px, 2vw, 22px); }
-#rideCue :is(.micro, #objective) {
-  grid-area: 1 / 2;
-  margin: 0;
-  color: #e1e5ea;
-  font-size: clamp(10px, 1.25vw, 13px);
-  letter-spacing: .065em;
-  text-align: right;
-}
-#rideCue #coach .micro::before { display: none; }
-#rideCue #tip, #rideCue .row, #rideCue #measured, #rideCue #gauge {
-  grid-column: 1 / -1;
-}
-#rideCue :is(#tip, #runHint) {
-  text-align: left;
-  font-size: clamp(14px, 1.82vw, 20px);
-  line-height: 1.2;
-  letter-spacing: -.01em;
-  font-weight: 720;
-  text-wrap: pretty;
-}
-#rideCue .row { display: flex; align-items: center; gap: 6px; }
-#rideCue #measure { flex: none; font-size: clamp(11px, 1.4vw, 15px); }
-#rideCue #measured { text-align: left; margin: 0; }
-#rideCue #gauge { height: 5px; margin: 5px 2px 2px; background: #ffffff38; }
-#rideCue #gauge i { height: 14px; width: 4px; }
-#rideCue #gauge b { height: 5px; }
-#rideCue:has(#hit.hot) #runHint { color: var(--lime); }
-.touch.challenge #rideCue.hasResult #picker, .touch.guiding #rideCue.hasResult #choose { display: none; }
-.touch:is(.challenge,.guiding) #rideCue.hasResult #coach .micro {
-  grid-column: 1 / -1; color: var(--lime); justify-content: flex-start; text-align: left;
-}
-.touch.challenge #impact { top: max(28%, 115px); }
 .touch.inRun #award { top: max(24%, 84px); }
-@media (max-width: 970px) {
-  .touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #brand { display: none; }
+
+/* Catch taps outside an open menu before they can start a board gesture. */
+#hud:has(.pop:not([hidden]))::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: auto;
+  background: #060a0e69;
 }
-@media (max-width: 710px) {
-  .touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #changeMode { padding: 0; width: 40px; }
-  .touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #changeMode span,
-  .touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #changeMode::after { display: none; }
-  .touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #hud #rideCue { padding: 6px 10px 8px; gap: 3px 6px; }
-  #rideCue :is(#tip, #runHint) { font-size: 13px; }
+.tools:has(#graphics[aria-expanded="true"]) { z-index: 5; }
+.pop {
+  position: absolute;
+  z-index: 5;
+  right: var(--right);
+  top: var(--second-row);
+  width: min(610px, 100vw - var(--left) - var(--right));
+  max-height: calc(100% - var(--second-row) - var(--bottom));
+  padding: clamp(9px, 2.8dvh, 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  background: var(--panel);
+  border: 1px solid #ffffff36;
+  border-radius: 18px;
+  box-shadow: 0 12px 42px #04090e63;
 }
-@media (max-height: 345px) {
-  .touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #hud header {
-    top: max(4px, env(safe-area-inset-top));
-  }
-  .touch:is(.guiding, .challenge, .inRun[data-scene="ride"]) #hud #rideCue {
-    padding: 4px 10px 6px; row-gap: 2px;
-  }
-  #hud #rideCue :is(#choose, #lineTrick) { font-size: 17px; }
-  #rideCue #gauge { height: 4px; margin: 3px 2px 0; }
-  #rideCue #gauge i { height: 11px; }
+.pop button {
+  min-width: 0;
+  min-height: var(--tap);
+  background: #ffffff0e;
+  padding: 6px 10px;
+  border-radius: 11px;
+  font-weight: 710;
+}
+.pop .active {
+  color: var(--lime);
+  background: #ddff4710;
+  box-shadow: inset 0 0 0 1.5px var(--lime);
+}
+#trickList {
+  left: var(--left);
+  bottom: var(--bottom);
+  height: fit-content;
+  margin: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+#trickList button {
+  min-height: clamp(44px, 14dvh, 64px);
+  font-size: clamp(13px, 1.85vw, 16px);
+  line-height: 1.16;
+  text-align: center;
+  text-wrap: balance;
+  white-space: normal;
+}
+#trickList button:first-child { font-weight: 820; }
+#trickList .active { color: var(--ink); background: var(--lime); }
+#visuals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 14px;
+}
+#visuals .micro { color: #cad1d7; padding-left: 4px; margin-top: 4px; }
+#fisheye {
+  text-align: left;
+  justify-content: space-between;
+  white-space: normal;
+}
+#lensHint {
+  display: block;
+  color: #c0c6cb;
+  font-size: 12px;
+  font-weight: 510;
+  margin-top: 2px;
+}
+.visualActions, .qualityOptions, #detail { display: flex; align-items: center; gap: 5px; }
+.visualActions button { flex: 1; height: 100%; gap: 6px; font-size: 13px; }
+.visualActions i { color: var(--lime); }
+#skies, #prints {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-row: 3;
+  gap: 5px;
+}
+#skies button { gap: 7px; font-size: 13px; justify-content: start; }
+#skies button i {
+  flex: 0 0 24px;
+  height: 18px;
+  border-radius: 5px;
+  background: linear-gradient(#86ace2, #ffd09b 64%, #6c5443 65%, #bc926f);
+}
+#skies button:nth-child(2) i {
+  background: linear-gradient(#4884ba, #d4f0fc 64%, #757777 65%, #b8b1a4);
+}
+#skies button:nth-child(3) i {
+  background: linear-gradient(#213169, #967aa0 50%, #ffc496 64%, #323858 65%, #53506f);
+}
+#skies button:nth-child(4) i {
+  background: linear-gradient(#0a133a, #39739a 60%, #e19350 61%, #12344b 78%, #437692);
+}
+#prints canvas { display: block; width: 100%; height: auto; }
+.qualityOptions { grid-column: 1 / -1; gap: 14px; }
+#detail { flex: 1; padding: 3px; border-radius: 12px; background: #0a0d1080; }
+#detail button { flex: 1; background: transparent; }
+#detail .active { background: #ffffff19; box-shadow: none; }
+@media (max-height: 430px), (max-width: 635px) {
+  #lensHint, #full span { display: none; }
+  .visualActions #full { flex: 0 0 var(--tap); }
+  #visuals { gap: 5px 10px; }
+  #skies button { font-size: 12px; padding-inline: 7px; }
+  #prints button { padding: 4px 9px; }
+  #prints canvas { height: 32px; object-fit: contain; }
+}
+@media (max-height: 335px) {
+  #visuals { padding: 7px; row-gap: 3px; }
+  #visuals .micro { margin: 0; line-height: 1.05; }
+  #detail { padding: 0; }
+  #skies, #prints { row-gap: 3px; }
+}
+@media (max-height: 285px) {
+  #visuals { padding: 4px; row-gap: 2px; }
+  #visuals > .micro { display: none; }
+  #skies, #prints { grid-row: 2; }
+}
+@media (max-width: 530px) {
+  #visuals { column-gap: 6px; }
+  #skies button { gap: 4px; padding-inline: 5px; }
+  #skies button i { flex-basis: 14px; height: 14px; }
+  #photo i { display: none; }
+}
+
+/* Center dialogs inside the usable rectangle on either side of a notch.
+   Keep scrolling local when browser bars leave very little vertical room. */
+dialog {
+  position: fixed;
+  inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  margin: auto;
+  background: var(--panel);
+  color: white;
+  box-shadow: 0 25px 90px #0008;
+  border-radius: 22px;
+  border: 1px solid #ffffff30;
+  width: min(700px, var(--panel-width));
+  max-width: none;
+  max-height: var(--panel-height);
+  padding: 18px 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  touch-action: pan-y;
+  font-size: 15px;
+}
+dialog::backdrop {
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  background: #05080bb0;
+}
+dialog h1 {
+  font: italic 900 clamp(31px, 4.6vw, 42px)/1 Barlow, sans-serif;
+  text-transform: uppercase;
+  margin: 0;
+}
+/* The topic selector and close control stay put as a player reads. */
+#instructions[open] {
+  display: grid;
+  grid-template-columns: clamp(124px, 24%, 164px) minmax(0, 1fr);
+  column-gap: clamp(12px, 2.6vw, 24px);
+  height: min(410px, var(--panel-height));
+  padding: clamp(9px, 3dvh, 19px);
+  overflow: hidden;
+}
+#helpTopics, #instructions section > div {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+#helpTopics {
+  display: grid;
+  grid-auto-rows: minmax(44px, 1fr);
+  gap: clamp(3px, 1.4dvh, 8px);
+  counter-reset: topic;
+}
+#helpTopics button {
+  counter-increment: topic;
+  justify-content: start;
+  padding-inline: clamp(9px, 1.6vw, 15px);
+  font-size: clamp(13px, 1.85vw, 16px);
+  border-radius: 12px;
+  background: #ffffff0b;
+}
+#helpTopics button::before {
+  content: counter(topic, decimal-leading-zero);
+  font: italic 900 1.25em/1 Barlow;
+  opacity: .72;
+}
+#helpTopics button[aria-pressed="true"] {
+  background: var(--lime);
+  color: var(--ink);
+}
+#helpTopics button:focus-visible { outline-offset: -3px; }
+#instructions section, #close { grid-area: 1 / 2; }
+#close { place-self: start end; z-index: 1; }
+#instructions section {
+  display: grid;
+  grid-template-rows: var(--tap) minmax(0, 1fr);
+  min-height: 0;
+  gap: 6px;
+}
+#instructions h2 {
+  align-self: center;
+  margin: 0;
+  padding-right: calc(var(--tap) + 6px);
+  font: italic 900 clamp(25px, 4.65vw, 40px)/1 Barlow, sans-serif;
+  text-transform: uppercase;
+}
+#instructions section > div { padding-right: 7px; }
+#instructions p {
+  color: #e0e5e8;
+  font-size: clamp(13px, 1.86vw, 16px);
+  line-height: 1.4;
+  margin: 0 0 clamp(8px, 2.5dvh, 15px);
+}
+#instructions strong { color: var(--lime); font-weight: 760; }
+#instructions p:last-child { margin-bottom: 0; }
+@media (max-height: 305px) {
+  #helpTopics { gap: 3px; }
+  #instructions p { font-size: 13px; line-height: 1.33; }
+}
+#settingsPanel[open] {
+  --section-gap: clamp(6px, 2.3dvh, 15px);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--section-gap) clamp(12px, 3vw, 28px);
+}
+.panelHead { grid-column: 1/-1; }
+#settingsDone {
+  min-height: 44px;
+  padding: 0 16px;
+  gap: 8px;
+  font-size: 14px;
+  background: var(--lime);
+  color: var(--ink);
+  border-radius: 60px;
+}
+#settingsDone svg { width: 17px; stroke-width: 2.7; }
+#settingsPanel h2 { font-size: 12px; color: var(--lime); letter-spacing: .11em; }
+#playbackSettings {
+  grid-column: 1;
+  grid-row: 2 / span 2;
+  display: grid;
+  gap: var(--section-gap);
+}
+#studySettings { grid-column: 2; grid-row: 2; }
+#soundSettings { display: flex; grid-column: 2; grid-row: 3; gap: 12px; align-self: end; }
+#soundSettings .option { flex: 1; gap: 7px; }
+#settingsPanel:not(.tuning):has(#studySettings[hidden]) #playbackSettings { display: contents; }
+#settingsPanel #studySettings[hidden] ~ #soundSettings { grid-row: 2; align-self: center; }
+#settingsPanel:has(#studySettings[hidden]) #frameSettings { grid-column: 2; }
+#settingsPanel:has(#replaySpeed:not([hidden])) #soundSettings {
+  grid-area: 3 / 1 / 4 / -1;
+  gap: 6%;
+}
+#rollingSpeed { font-size: 12px; color: #d3d6dd; }
+#nollie[aria-pressed=true] > span { color: var(--lime); }
+#nollie:disabled .slider { opacity: .5; }
+#rates, #fpsLimit {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 7px;
+  padding: 3px;
+  background: #090d0f80;
+  border-radius: 14px;
+}
+#fpsLimit { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#rates button, #fpsLimit button {
+  font-weight: 750;
+  font-size: 15px;
+  min-height: 44px;
+  font-variant-numeric: tabular-nums;
+  color: #d3d7dd;
+  border-radius: 10px;
+}
+#rates .active, #fpsLimit .active { background: var(--lime); color: var(--ink); }
+#settingsPanel p, .option small {
+  font-size: 12px;
+  font-weight: 520;
+  color: #c1c6cb;
+  line-height: 1.32;
+  display: block;
+  margin: 2px 0 0;
+  white-space: normal;
+}
+#settingsPanel p { margin-top: 7px; }
+.option {
+  width: 100%;
+  min-height: 52px;
+  font-size: 16px;
+  font-weight: 750;
+  text-align: left;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.option > span { flex: 1; }
+.option > i:first-child { color: #c8ccd0; width: 23px; }
+.option[aria-pressed=true] > i:first-child { color: var(--lime); }
+.slider {
+  display: flex; justify-content: flex-start; border-radius: 24px;
+  flex: 0 0 43px; height: 25px; padding: 3px;
+  background: #54575a; transition: background .16s;
+}
+.slider::after {
+  content: ''; width:19px; height:19px; background: #fff;
+  border-radius: 50%; transition: transform .21s cubic-bezier(.25,.73,.2,1.28);
+}
+[aria-pressed=true] .slider { background: var(--lime); }
+[aria-pressed=true] .slider::after { background: var(--ink); transform: translateX(18px); }
+#filmRate { background: var(--lime); color: var(--ink); min-width: 72px; padding: 0 9px; }
+#learnOllie {
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--lime);
+  padding-inline: 12px;
+  background: #dfff4510;
+  border-radius: 12px;
+}
+#studySettings .option { min-height: clamp(44px, 15dvh, 72px); }
+@media (max-height: 435px), (max-width: 635px) {
+  #settingsPanel[open] { padding: 10px 16px; --section-gap: 7px; }
+  #settingsPanel h2 { font-size: 11px; }
+  #rates, #fpsLimit, #settingsPanel p { margin-top: 5px; }
+  .option { min-height: 44px; gap: 7px; font-size: 15px; }
+}
+@media (max-height: 370px) {
+  #settingsPanel #fpsHint, #settingsPanel #rateHint { display: none; }
+}
+@media (max-height: 335px), (max-width: 560px) {
+  #settingsPanel[open] { padding: 7px 13px; --section-gap: 5px; column-gap: 14px; }
+  #settingsPanel .option, #settingsPanel #studySettings .option { min-height: 44px; }
+  #settingsPanel p, .option small { font-size: 11px; }
+  #settingsPanel #soundSettings { gap: 8px; }
+  #audioSetting > i:first-child { display: none; }
+  #learnOllie { padding-inline: 9px; font-size: 12px; }
+}
+@media (max-height: 285px) {
+  #rates, #fpsLimit { padding: 0; margin-top: 3px; }
 }

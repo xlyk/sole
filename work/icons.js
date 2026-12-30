@@ -1,5 +1,6 @@
 const icons = {
   go: '<path d="M3 12h17M13 4.5l7.5 7.5-7.5 7.5" stroke-width="2.4"/>',
+  swipe: '<path d="m3 13 8-9m-7 .5L11 4l.2 7M20 7c3 8-1 13-10 13m4-5-4 5 5 3"/>',
   gear: '<path d="m10 2-.65 2.6-2.05 1.19-2.6-.74-2.1 3.64 1.93 1.9v2.82l-1.93 1.9 2.1 3.64 2.6-.74 2.05 1.19.65 2.6h4l.65-2.6 2.05-1.19 2.6.74 2.1-3.64-1.93-1.9v-2.82l1.93-1.9-2.1-3.64-2.6.74-2.05-1.19L14 2z"/><circle cx="12" cy="12" r="3.35"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/>',
   help: '<circle cx="12" cy="12" r="9.4"/><path d="M9.2 9a2.85 2.85 0 0 1 5.7 0c0 2.4-2.9 2.4-2.9 4.6M12 17h.01"/>',
@@ -20,6 +21,7 @@ const icons = {
   sound: '<path d="M11 4 6 9H2v6h4l5 5V4Zm4.5 4a6 6 0 010 8m3-11a10 10 0 010 14"/>',
   muted: '<path d="M11 4 6 9H2v6h4l5 5V4Zm5 5 6 6m0-6-6 6"/>',
   expand: '<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',
+  collapse: '<path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/>',
   prev: '<path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>',
   next: '<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>',
   up: '<path d="M5 15 12 8l7 7"/>',

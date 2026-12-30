@@ -4,7 +4,8 @@ import { createChallenge } from './challenge.js';
 import { correction, cleanerCatch, landingFeedback, nollieTip } from './coach.js';
 import { installTuning } from './tuning.js';
 import { boardControls, catchAdvice, touchDevice, moveHint } from './thumbs.js';
-import { landscapeFullscreen, requireLandscape } from './orientation.js';
+import { flickReach, scoopReach } from './gesture.js';
+import { fullscreenControls, landscapeFullscreen, requireLandscape } from './orientation.js';
 import { artPreview } from './deck.js';
 import { tracer } from './trace.js';
 import { streetController } from './street.js';
@@ -119,15 +120,21 @@ function say(text, duration = 1500) {
   show('toast');
   callout = setTimeout(() => show('toast', false), duration);
 }
-function closePops(except) {
-  if (except !== 'visuals') $('graphics').setAttribute('aria-expanded', 'false');
-  for (const id of ['trickList', 'visuals']) if (id !== except) show(id, false);
+const popTriggers = { visuals: 'graphics', trickList: 'choose' };
+function closePops() {
+  for (const [id, trigger] of Object.entries(popTriggers)) {
+    show(id, false);
+    $(trigger).setAttribute('aria-expanded', 'false');
+  }
 }
 function menu(id) {
   const open = $(id).hidden;
   closePops();
-  show(id, open);
-  if (id === 'visuals') $('graphics').setAttribute('aria-expanded', open);
+  if (open) {
+    show(id);
+    $(id).scrollTop = 0;
+    $(popTriggers[id]).setAttribute('aria-expanded', 'true');
+  }
 }
 function command(id, fn) {
   $(id).addEventListener('click', (e) => {
@@ -138,16 +145,14 @@ function command(id, fn) {
 function playButton(title, glyph) {
   if ($('play').dataset.what === title) return;
   $('play').dataset.what = title;
+  $('play').setAttribute('aria-label', title === 'Watch' && touchDevice ? 'Watch demo' : title);
   label('play', title);
   icon(el('play', 'i'), glyph);
-}
-if (touchDevice) {
-  el('help', 'i').dataset.icon = 'help';
-  $('help').title = 'Two-thumb controls';
 }
 if (__LIVE_TUNING__) installTuning($('settingsPanel'));
 const icons = document.querySelectorAll('[data-icon]');
 for (const node of icons) icon(node, node.dataset.icon);
+fullscreenControls(icon);
 function makeMenu(id, items, onSelect) {
   items.forEach((name, i) => {
     const b = document.createElement('button');
@@ -244,6 +249,7 @@ function toggleFisheye() {
     look = turn = camera.look = camera.yaw = 0;
     zoom = camera.zoom = 1;
   }
+  if (!inRun && !study && !playing && !drawMode) hud();
 }
 const vibrate = landingFeedback();
 const lessonKey = 'sole-pier07-lesson';
@@ -259,6 +265,34 @@ function lessonButtons() {
 function clearNote() {
   feedback = null;
   document.body.classList.remove('feedback');
+}
+// Offer the movement once on entry. A replay is a visual hint only,
+// so a real touch can take over without a reset or synthetic input.
+const swipes = {
+  firstVisit: true, start: null, elapsed: -1, limited: false,
+  fit(limited) {
+    if (limited === this.limited) return;
+    this.limited = limited;
+    hud();
+  },
+};
+function canShowSwipes() {
+  return touchDevice && s.free && !inRun && !challenge && !drawMode && !study && !playing && !thumbs.active();
+}
+function showSwipes(enabled) {
+  if (enabled === (swipes.elapsed >= 0)) return;
+  if (enabled) {
+    if (!flickReach || !scoopReach) return say('Raise both sliders in Sensitivity to try these moves.');
+    clearNote();
+    swipes.limited = false;
+    guideSpaceDirty = true;
+  }
+  swipes.start = null;
+  swipes.elapsed = enabled ? 0 : -1;
+  show('swipeDemo', enabled);
+  press('showSwipes', enabled);
+  label('showSwipes', enabled ? 'Hide swipes' : 'Show swipes');
+  hud();
 }
 let beforeLesson;
 function leaveLesson() {
@@ -317,7 +351,28 @@ const race = streetController({
     return full ? note.label + ' · ' + note.tip : note.tip;
   },
 });
+// Keep guide arrows between the cue and the phone's gesture bar. Read
+// layout on changes only. A resize can precede the observer by one frame.
+const guideSpace = { top: 0, bottom: Infinity };
+let guideSpaceDirty = true;
+function measureGuideSpace() {
+  const style = getComputedStyle($('hud'));
+  guideSpace.top = Math.max($('rideCue').getBoundingClientRect().bottom,
+    $('coach').getBoundingClientRect().bottom) + 10;
+  guideSpace.bottom = innerHeight - parseFloat(style.paddingBottom) - 6;
+  if (swipes.elapsed >= 0) {
+    guideSpace.left = parseFloat(style.paddingLeft);
+    guideSpace.right = innerWidth - parseFloat(style.paddingRight);
+    guideSpace.buttons = ['picker', 'stance', 'play'].map(id => $(id).getBoundingClientRect());
+    guideSpace.footer = Math.min(...guideSpace.buttons.map(button => button.top)) - 1;
+  }
+  guideSpaceDirty = false;
+}
+const observeSpace = new ResizeObserver(measureGuideSpace);
+for (const id of ['hud', 'rideCue', 'coach']) observeSpace.observe($(id));
 const thumbs = boardControls(s, {
+  guideSpace,
+  swipes,
   phase() {
     if (inRun) return race.boardPhase();
     if (drawMode || study || s.push || s.look > 0.14 || (guides && touchDevice)) return '';
@@ -492,9 +547,11 @@ function title() {
   $('choose').classList.toggle('long', name.length > 12);
   $('hud').classList.toggle('hasGuide', !free);
   set('counter', free ? 'Open' : pad(challenge ? Math.min(line + 1, 5) : s.idx + 1));
-  [...$('trickList').children].forEach((b, i) => b.classList.toggle('active', i === (free ? 0 : s.idx + 1)));
+  markSelected('trickList', free ? 0 : s.idx + 1);
 }
 function refresh() {
+  thumbs.invalidate();
+  guideSpaceDirty = true;
   s.free = freePractice && !challenge && !inRun;
   title();
   phase = -1;
@@ -546,6 +603,7 @@ function advice() {
 }
 function hud() {
   lessonButtons();
+  show('showSwipes', canShowSwipes());
   const i = times.findLastIndex((time) => time <= s.t);
   const tr = active();
   if (i !== phase) {
@@ -594,10 +652,14 @@ function hud() {
         : 'Pop with Space. Tap Space when the grip faces up.');
       if (s.free) {
         set('phase', thumbs.active() ? 'Pop and release' : 'Two thumbs');
-        set('tip', s.nollie ? 'Pop the nose and flick with your rear thumb.' :
-          'Curve the scoop either way. Flick off either edge. Lift and catch the grip.');
+        set('tip', s.nollie ? 'Snap the nose. Flick with your rear thumb, lift and catch.' :
+          'Snap the tail. Flick off an edge, lift and catch.');
       }
-      if (feedback && !thumbs.active()) {
+      if (swipes.elapsed >= 0) {
+        set('phase', 'Flick + scoop');
+        set('tip', swipes.limited ? 'Raise sensitivity to fit both swipes on screen.' :
+          'Move both thumbs together. Lift, then catch.');
+      } else if (feedback && !thumbs.active()) {
         set('phase', feedback.label);
         set('tip', feedback.tip);
       } else if (lesson) {
@@ -609,7 +671,8 @@ function hud() {
           s.nollie ? 'Same nose snap. Flick your rear thumb off the heel edge.' :
           'Same tail snap. Flick your front thumb off the heel edge.');
       }
-      playButton(challenge ? 'Pop' : touchDevice ? 'Watch demo' : 'Watch', 'play');
+      const compact = s.fisheye && !s.free;
+      playButton(challenge ? 'Pop' : touchDevice && !compact ? 'Watch demo' : 'Watch', 'play');
     }
   } else {
     if (playing) playButton('Pause', 'pause');
@@ -618,6 +681,7 @@ function hud() {
   }
 }
 function reset() {
+  showSwipes(false);
   clearNote();
   thumbs.cancel();
   s.flight = landed = null;
@@ -857,6 +921,7 @@ function toggleFx() {
   }
 }
 async function fullscreen() {
+  closePops();
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
     else await landscapeFullscreen();
@@ -880,6 +945,7 @@ function schedule() {
   }
 }
 function suspend() {
+  showSwipes(false);
   prevTime = 0;
   thumbs.cancel();
   keys.clear();
@@ -903,7 +969,7 @@ function openModes() {
 let promptMode = '';
 function placePrompts() {
   if (!touchDevice) return;
-  const id = inRun ? 'street' : challenge ? 'challenge' : !study && !drawMode && !s.free ? 'guide' : '';
+  const id = inRun ? 'street' : challenge ? 'challenge' : !drawMode && (!s.free || study) ? 'guide' : '';
   if (promptMode === id) return;
   if (promptMode === 'guide') $('picker').prepend($('choose'));
   if (promptMode === 'challenge') $('trickList').before($('picker'));
@@ -916,8 +982,10 @@ function placePrompts() {
   promptMode = id;
 }
 function chooseMode(id) {
+  if (queued) $(queued).classList.remove('pending');
   if (!$('load').hidden || gate.open) {
     queued = id;
+    $(id).classList.add('pending');
     set('status', 'Loading ' + el(id, 'strong').textContent + '…');
     return;
   }
@@ -987,9 +1055,27 @@ function openPanel(id) {
   $(id).showModal();
   $(id).scrollTop = 0;
 }
+const topics = $('helpTopics').children;
+function helpTopic(id) {
+  for (const button of topics) {
+    const target = button.getAttribute('aria-controls');
+    button.setAttribute('aria-pressed', target === id);
+    show(target, target === id);
+    if (target === id) {
+      el(target, 'div').scrollTop = 0;
+      button.scrollIntoView({ block: 'nearest' });
+    }
+  }
+}
+for (const button of topics) {
+  button.onclick = () => helpTopic(button.getAttribute('aria-controls'));
+}
 function help() {
-  if ($('instructions').open) $('instructions').close();
-  else openPanel('instructions');
+  if ($('instructions').open) return $('instructions').close();
+  openPanel('instructions');
+  const mode = $('modeMenu').hidden ? session : '';
+  helpTopic(mode === 'street' ? 'howStreet' : mode === 'challenge' ? 'howChallenge' :
+    mode === 'practice' && (study || drawMode) ? 'howPractice' : 'howStart');
 }
 for (const id of ['settingsPanel', 'instructions']) {
   const panel = $(id);
@@ -1042,12 +1128,14 @@ for (const [id, f] of Object.entries({
   prev: () => select(s.idx - 1),
   next: () => select(s.free && !study && !drawMode ? 0 : s.idx + 1),
   choose: () => menu('trickList'),
+  showSwipes: () => showSwipes(swipes.elapsed < 0),
   loop: toggleLoop,
   eye: toggleEye,
   guides: toggleGuides,
   drawFoot,
   traceAgain: () => pencil.reset(),
   full: fullscreen,
+  menuFull: fullscreen,
   sound: toggleFx,
   help,
   close: help,
@@ -1056,9 +1144,14 @@ for (const [id, f] of Object.entries({
 $('seek').oninput = (e) => seek(+e.target.value / 1000);
 $('seek').onpointerdown = () => seek(s.t);
 $('seek').onchange = (e) => e.target.blur();
-window.addEventListener('pointerdown', (e) => {
-  if (gate.open) return;
-  if (fx) enable(true);
+window.addEventListener('pointerdown', e => {
+  if (swipes.elapsed >= 0 && !e.target.closest('#showSwipes')) showSwipes(false);
+  if (!gate.open && fx) enable(true);
+}, { capture: true });
+window.addEventListener('keydown', () => showSwipes(false));
+// Keep the backdrop in place through pointerup. Removing it on touch
+// down lets the browser send a click to the button underneath it.
+$('hud').addEventListener('click', (e) => {
   if (!e.target.closest('.pop,#choose,#graphics')) closePops();
 });
 // Short, already synthesized mechanical click for deliberate UI actions.
@@ -1195,11 +1288,10 @@ const acts = {
     zoom = 1;
   },
   Escape: () => {
-    if (!$('visuals').hidden) {
+    if (!$('visuals').hidden || !$('trickList').hidden) {
       closePops();
       return;
     }
-    closePops();
     document.body.classList.remove('clean');
     if (challenge) {
       reset();
@@ -1279,6 +1371,8 @@ window.addEventListener('blur', () => {
 });
 window.addEventListener('resize', () => {
   thumbs.cancel();
+  thumbs.invalidate();
+  guideSpaceDirty = true;
   if (regrip) schedule();
 });
 document.addEventListener('visibilitychange', () => {
@@ -1558,6 +1652,13 @@ function studyCues() {
 function tick(now) {
   framePending = false;
   if (covered()) return;
+  // Settings can open a lesson or study view before the first ride.
+  // Wait for the first playable Free skate frame to offer the hint.
+  if (swipes.firstVisit && canShowSwipes() && !s.t && !s.push && s.look <= 0.14) {
+    swipes.firstVisit = false;
+    if (flickReach && scoopReach) showSwipes(true);
+  }
+  if (!prevTime || guideSpaceDirty) measureGuideSpace();
   // Turning the phone releases both touches. Reproject the board at its
   // new size, but don't spend the rail's contact grace period on rotation.
   if (regrip) {
@@ -1583,6 +1684,11 @@ function tick(now) {
   // Use elapsed time, including skipped refreshes. A pause resets prevTime.
   const dt = prevTime ? Math.min(0.063, (now - prevTime) * 0.001) : 0;
   prevTime = now;
+  if (swipes.elapsed >= 0) {
+    swipes.start ??= now;
+    swipes.elapsed = (now - swipes.start) / 1000;
+    if (swipes.elapsed >= 4) showSwipes(false);
+  }
   orientSound(s.goofy);
   thumbs.update(dt);
   if (inRun || drawMode) {
@@ -1655,5 +1761,7 @@ requireLandscape(() => {
 });
 init().catch((e) => {
   console.error(e);
+  if (queued) $(queued).classList.remove('pending');
+  for (const button of $('modeChoices').children) button.disabled = true;
   set('status', 'This game needs WebGL 2. Open it in Chrome or Safari with graphics acceleration enabled.');
 });

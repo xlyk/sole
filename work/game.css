@@ -13,10 +13,30 @@
   color-scheme: dark;
   --lime: #ddff47;
   --ink: #131511;
-  --pad: clamp(25px, 3.2vw, 66px);
-  --bottom: clamp(22px, 4.1vh, 56px);
-  --line: #ffffff55;
-  --shadow: 0 1px 9px #0007;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --pad: clamp(12px, 2.3vw, 48px);
+  --left: max(var(--pad), var(--safe-left) + 8px);
+  --right: max(var(--pad), var(--safe-right) + 8px);
+  --top: max(clamp(8px, 2.3dvh, 42px), var(--safe-top) + 4px);
+  --bottom: max(clamp(10px, 3dvh, 46px), var(--safe-bottom) + 5px);
+  --panel-width: calc(100vw - var(--safe-left) - var(--safe-right) - 20px);
+  --panel-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 14px);
+  --tap: clamp(44px, 12dvh, 48px);
+  --gap: clamp(6px, 1vw, 14px);
+  --line: #ffffff42;
+  --shadow: 0 1px 6px #000c;
+  --glass: #0b1015c9;
+  --panel: linear-gradient(150deg, #252a2e, #121618 78%);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+html, body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 * {
   box-sizing: border-box;
@@ -31,8 +51,6 @@ body {
   color: #fff;
   user-select: none;
   -webkit-user-select: none;
-  overflow: hidden;
-  touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
 button,
@@ -51,6 +69,7 @@ button {
   justify-content: center;
   gap: 9px;
   white-space: nowrap;
+  touch-action: manipulation;
   transition:
     color 0.16s,
     background 0.16s,
@@ -67,7 +86,7 @@ button:focus-visible {
   outline-offset: 4px;
 }
 button:active:not(:disabled) {
-  transform: scale(0.963);
+  scale: .963;
 }
 button i {
   pointer-events: none;
@@ -84,525 +103,423 @@ i svg {
 [hidden] {
   display: none !important;
 }
-#ride,
-.grade,
-#hud,
-#paths {
+/* Keep the camera, targets and HUD in the same coordinate system as
+   pointer events, including when the mobile browser bars change height. */
+#ride, .grade, #hud, #paths, #onGrip, #studyCues {
   position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-#ride {
-  touch-action: none;
-  cursor: grab;
-}
-#ride:active {
-  cursor: grabbing;
-}
-.grade,
-#hud,
-#paths {
+  height: 100dvh;
   pointer-events: none;
 }
-.grade {
-  background:
-    linear-gradient(
-      to bottom,
-      rgba(10, 12, 14, 0.42),
-      transparent 20%,
-      transparent 62%,
-      rgba(7, 10, 11, 0.19) 69%,
-      rgba(7, 9, 10, 0.82) 100%
-    ),
-    radial-gradient(ellipse at 50% 44%, transparent 40%, rgba(6, 7, 11, 0.24) 100%);
-}
-body.clean .grade {
-  opacity: 0.21;
-}
-body.clean #hud {
-  display: none;
-}
-#hud :is(button, input, .pop) {
+#ride {
   pointer-events: auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
 }
-#hud {
-  font-size: 14px;
+#ride:active { cursor: grabbing; }
+.grade {
+  background: linear-gradient(#080c1263, transparent 32%, transparent 62%, #080c127a),
+    radial-gradient(ellipse at center, transparent 52%, #06070b47);
 }
-.micro b {
-  color: var(--lime);
-}
+body.clean .grade { opacity: .21; }
+body.clean #hud, .selecting #hud { display: none; }
+#hud :is(button, input, .pop) { pointer-events: auto; }
+.micro b { color: var(--lime); }
 .micro {
   text-transform: uppercase;
-  letter-spacing: 0.135em;
-  font-size: 12px;
-  font-weight: 780;
+  letter-spacing: .115em;
+  font-size: clamp(10px, 1.35vw, 13px);
+  font-weight: 820;
   line-height: 1.2;
 }
-header,
-#brand,
-.tools,
-.location,
-footer .info,
-.transport,
-#playtools,
-.counter,
-#picker,
-.cycle,
-#labels,
-.commands div {
+.glass, .circle, #picker, .tools, #play {
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px #ffffff36, 0 2px 8px #0001;
+  border-radius: 100px;
+}
+.btn, .circle, #play {
+  min-width: var(--tap);
+  min-height: var(--tap);
+  font-size: clamp(13px, 1.55vw, 16px);
+}
+.touch kbd { display: none; }
+@media (hover: hover) {
+  .glass.btn:hover, .pop button:hover, .circle:hover:not(:disabled), #picker button:hover {
+    background: #34393c;
+  }
+}
+
+/* A shared top row gives the prompts whatever space remains between
+   the actual buttons. The two corners below the board hold ride controls. */
+#hud {
+  --second-row: calc(var(--top) + var(--tap) + var(--gap));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  column-gap: var(--gap);
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+  align-items: start;
+  font-size: 14px;
+}
+#hud :is(header, footer, footer .info, #trick) { display: contents; }
+.modeNav, #brand, .location, .tools, .sessionTools, .transport, #picker, .cycle, .counter {
   display: flex;
   align-items: center;
 }
-header,
-footer {
-  position: absolute;
-  left: var(--pad);
-  right: var(--pad);
+.modeNav, .tools { z-index: 3; }
+.modeNav { grid-area: 1 / 1; gap: 18px; }
+.tools { grid-area: 1 / 3; justify-self: end; }
+.tools .btn {
+  background: none;
+  box-shadow: none;
+  width: var(--tap);
+  height: var(--tap);
 }
-header,
-.info {
-  justify-content: space-between;
+.tools button:active, #graphics[aria-expanded='true'], #loop[aria-pressed='true'] {
+  background: var(--lime);
+  color: var(--ink);
 }
-header {
-  top: clamp(19px, 3.7vh, 48px);
-  height: 46px;
+#brand { gap: 16px; filter: drop-shadow(0 1px 6px #0005); }
+#brand > svg { width: clamp(78px, 8.1vw, 145px); }
+.location { gap: 6px; border-left: 1px solid #fff6; padding-left: 16px; }
+.location svg { width: 16px; color: var(--lime); }
+#changeMode { padding: 0 15px; gap: 8px; }
+#changeMode svg { width: 17px; color: var(--lime); }
+#changeMode::after, body:not(.live, .challenge) #choose::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+  margin-left: 3px;
 }
-#brand {
-  gap: 22px;
-  filter: drop-shadow(0 1px 6px #0003);
+body:not(.live, .challenge) #choose::after { border-color: var(--lime); }
+@media (max-width: 1220px) {
+  .location { display: none; }
 }
-#brand > svg {
-  width: clamp(105px, 8.1vw, 145px);
+@media (max-width: 970px) {
+  body:not(.inRun) #brand, [data-scene='ride'] #brand { display: none; }
 }
-.location {
-  gap: 7px;
-  border-left: 1px solid #fff6;
-  padding-left: 20px;
-  height: 23px;
-}
-.location svg {
-  width: 16px;
-}
-.glass {
-  background: #10131380;
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  box-shadow:
-    inset 0 0 0 1px #ffffff21,
-    0 2px 10px #0001;
-}
-.glass,
-.btn,
-.circle,
-#play {
-  border-radius: 100px;
-}
-.tools {
-  gap: 9px;
-}
-.btn,
-.circle {
-  height: 43px;
-  min-width: 43px;
-  justify-content: center;
-  align-items: center;
-}
-.btn span {
-  padding-right: 4px;
-}
-#help {
-  padding: 0 15px;
+@media (max-width: 700px) {
+  #brand { display: none; }
+  body:not(.inRun) #changeMode, [data-scene='ride'] #changeMode {
+    padding: 0;
+    width: var(--tap);
+  }
+  body:not(.inRun) #changeMode :is(span), body:not(.inRun) #changeMode::after,
+  [data-scene='ride'] #changeMode span, [data-scene='ride'] #changeMode::after { display: none; }
 }
 #tools {
   position: absolute;
-  right: var(--pad);
-  top: 43%;
-  transform: translateY(-50%);
-  display: grid;
-  gap: 22px;
-}
-#tools button {
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-  letter-spacing: 0.01em;
-  text-shadow: var(--shadow);
-}
-#tools .btn {
-  width: 47px;
-  height: 47px;
-}
-#tools [aria-pressed='true'] i,
-#loop[aria-pressed='true'] {
-  color: var(--ink);
-  background: var(--lime);
-  border-color: var(--lime);
-}
-footer {
-  bottom: var(--bottom);
-}
-footer .info {
-  align-items: flex-end;
-  margin-bottom: clamp(23px, 3.8vh, 54px);
-  text-shadow: var(--shadow);
-  gap: 24px;
-}
-.counter {
-  gap: 9px;
-  padding-left: 3px;
-  letter-spacing: 0.12em;
-  font-size: 13px;
-}
-.counter span {
-  color: #ffffffcf;
-  word-spacing: 4px;
-}
-.counter em {
-  width: 23px;
-  height: 1px;
-  background: #fffa;
-  margin: 0 4px;
-}
-#stance {
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  font-size: 12px;
-  font-weight: 720;
-  gap: 6px;
-  text-shadow: var(--shadow);
-}
-#stance svg {
-  width: 14px;
-  height: 14px;
-}
-#picker {
-  gap: 23px;
-  margin-top: 6px;
-}
-#trick,
-#playtools {
-  position: relative;
-}
-#choose {
-  font:
-    italic 900 clamp(62px, 5.85vw, 110px)/0.98 Barlow,
-    Impact,
-    sans-serif;
-  text-transform: uppercase;
-  letter-spacing: -0.015em;
-  margin-left: -2px;
-  padding-right: 4px;
-  text-shadow: 0 2px 16px #0002;
-}
-.cycle {
-  padding-top: 9px;
-  gap: 8px;
-}
-.circle {
-  border: 1px solid var(--line);
-  background: #181d1f29;
-}
-.cycle .circle {
-  min-width: 36px;
-  height: 36px;
-}
-.circle svg {
-  width: 19px;
-}
-#coach {
-  max-width: min(370px, 36vw);
-  text-align: right;
-  padding-bottom: 3px;
-}
-#coach .micro {
-  color: var(--lime);
+  top: var(--second-row);
+  right: var(--right);
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: var(--gap);
 }
-#coach .micro:before {
-  display: block;
-  width: 18px;
-  height: 2px;
-  background: currentColor;
-  content: '';
+#showSwipes { padding: 0 12px; gap: 6px; }
+#showSwipes i { color: var(--lime); }
+#showSwipes[aria-pressed=true] { color: var(--lime); box-shadow: inset 0 0 0 1px currentColor; }
+.street #showSwipes { display: none; }
+#eye { height: var(--tap); width: var(--tap); }
+#eye span { position: absolute; top: calc(100% + 6px); text-shadow: var(--shadow); }
+#lesson {
+  grid-area: 2 / 1 / 3 / -1;
+  justify-self: start;
+  margin-top: var(--gap);
+  padding: 0 15px;
+  color: var(--lime);
+  font-weight: 780;
 }
-#tip {
-  font-size: clamp(15px, 1.18vw, 19px);
-  line-height: 1.39;
-  font-weight: 540;
-  text-wrap: balance;
+@media (min-width: 701px) {
+  #lesson {
+    grid-area: auto;
+    position: absolute;
+    top: var(--second-row);
+    left: var(--left);
+    margin: 0;
+  }
 }
-.transport {
-  gap: clamp(24px, 3vw, 55px);
+@media (max-height: 560px) {
+  #eye span { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #showSwipes { font-size: 12px; }
 }
-#play {
-  background: var(--lime);
-  height: 52px;
-  color: #171b13;
-  font-weight: 820;
-  font-size: 16px;
-  min-width: 156px;
-  padding: 0 21px;
-  gap: 9px;
+@media (max-height: 345px), (max-width: 610px) {
+  #showSwipes i, :is(.guiding, .challenge) #stance i { display: none; }
+  :is(.guiding, .challenge) #hud #stance { padding-inline: 10px; }
 }
-#play svg {
-  width: 16px;
-  height: 16px;
+#steering {
+  display: none;
+  position: absolute;
+  top: 48%;
+  left: var(--left);
+  right: var(--right);
+  justify-content: space-between;
 }
-kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-transform: uppercase;
-  font-weight: 760;
-  letter-spacing: 0.05em;
-  font-size: 10px;
-  height: 22px;
-  line-height: 1;
-  border: 1px solid #fff5;
-  border-radius: 5px;
-  padding: 0 6px;
-  min-width: 23px;
+.street #steering, #steering > div { display: flex; gap: var(--gap); }
+#steering button { min-width: 52px; padding-inline: 12px; touch-action: none; }
+#toast {
+  position: fixed;
+  pointer-events: none;
+  left: 50%;
+  top: 28%;
+  transform: translateX(-50%);
+  max-width: min(72vw, 520px);
+  width: max-content;
+  text-align: center;
+  padding: 10px 16px;
+  border-radius: 24px;
+  font-size: 13px;
+  font-weight: 720;
+  background: #0b1015ed;
+  box-shadow: inset 0 0 0 1px #fff2;
+  z-index: 4;
 }
-#play kbd {
-  border-color: #14191855;
-  margin-left: 4px;
-}
-#timeline {
-  flex: 1;
+
+/* One cue above the deck in Free skate, guides, demos, Street and Challenge. */
+#rideCue { display: none; }
+:is(.guiding, .challenge, .inRun[data-scene='ride']) #rideCue,
+footer #coach {
   position: relative;
-  height: 49px;
-  --at: 0%;
+  grid-area: 1 / 2;
+  justify-self: center;
+  width: min(100%, 590px);
   min-width: 0;
+  min-height: var(--tap);
+  display: grid;
+  align-items: center;
+  align-content: center;
+  grid-template-columns: minmax(0, auto) 1fr;
+  gap: 3px 10px;
+  padding: 7px 14px 9px;
+  background: #0a0e13de;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px #ffffff30, 0 3px 12px #0002;
+}
+#rideCue :is(#coach, #railRide, #trickCall, #timing, #actionPad) { display: contents; }
+#rideCue :is(#hit, #balKeys, #switchMove) { display: none; }
+#rideCue #picker { background: none; box-shadow: none; }
+#hud #rideCue #choose { pointer-events: none; opacity: 1; }
+.guiding:not(.live) #hud #rideCue #choose {
+  pointer-events: auto;
+  justify-self: start;
+}
+/* The whole prompt opens the list, including the larger instruction line. */
+.guiding:not(.live) #rideCue #choose::before { content: ''; position: absolute; inset: 0; }
+#rideCue #choose:active { scale: none; }
+#rideCue :is(#choose, #lineTrick) {
+  grid-area: 1 / 1;
+  font: italic 900 clamp(19px, 2.6vw, 28px)/1 Barlow, sans-serif;
+  text-transform: uppercase;
+  color: var(--lime);
+  margin: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+#rideCue #lineTrick.longMove { font-size: clamp(16px, 2vw, 22px); }
+#rideCue :is(.micro, #objective) {
+  grid-area: 1 / 2;
+  margin: 0;
+  color: #e1e5ea;
+  font-size: clamp(10px, 1.25vw, 13px);
+  letter-spacing: .065em;
+  text-align: right;
+}
+footer #coach .micro, #rideCue.hasResult #coach .micro {
+  grid-column: 1 / -1;
+  color: var(--lime);
+  text-align: left;
+}
+#tip, #measured, #rideCue .row, #rideCue #gauge { grid-column: 1 / -1; }
+#tip, #rideCue #runHint {
+  font-size: clamp(13px, 1.78vw, 19px);
+  line-height: 1.22;
+  letter-spacing: -.01em;
+  font-weight: 670;
+  text-wrap: pretty;
+}
+#measured { color: #dce0e5; font-size: 12px; }
+#rideCue .row { display: flex; align-items: center; gap: 6px; }
+#rideCue #measure { flex: none; font-size: clamp(11px, 1.4vw, 15px); }
+#rideCue #gauge { height: 5px; margin: 5px 2px 2px; background: #ffffff38; }
+#rideCue #gauge i { height: 14px; width: 4px; }
+#rideCue #gauge b { height: 5px; }
+#rideCue:has(#hit.hot) #runHint { color: var(--lime); }
+.challenge #rideCue.hasResult #picker, .guiding #rideCue.hasResult #choose { display: none; }
+@media (max-width: 710px), (max-height: 375px) {
+  #hud #rideCue, footer #coach { padding: 5px 10px 7px; gap: 2px 6px; }
+}
+@media (max-height: 345px) {
+  :root { --top: max(5px, var(--safe-top) + 2px); }
+  #rideCue :is(#choose, #lineTrick) { font-size: 18px; }
+  #rideCue #gauge { height: 4px; margin: 3px 2px 0; }
+  #rideCue #gauge i { height: 11px; }
+  #tip, #rideCue #runHint { font-size: 13px; }
+}
+
+footer #picker, .sessionTools {
+  grid-area: 3 / 1 / 4 / -1;
+  align-self: end;
+  justify-self: start;
+}
+.sessionTools, .transport { gap: var(--gap); }
+.sessionTools { justify-self: end; }
+.challenge .sessionTools { justify-self: start; }
+#stance { padding: 0 15px; gap: 7px; }
+#stance svg { width: 16px; height: 16px; }
+/* Leave the bottom corners free for long scoops in either stance. */
+:is(.guiding, .challenge) #stance {
+  position: absolute;
+  right: calc(var(--right) + var(--tap) + var(--gap));
+  top: var(--second-row);
+}
+.counter { gap: 5px; letter-spacing: .04em; font-variant-numeric: tabular-nums; font-size: 12px; }
+.counter span { color: #e1e3e5; }
+.cycle button { box-shadow: none; background: none; }
+.cycle { gap: 1px; }
+footer #choose {
+  min-height: var(--tap);
+  padding: 0 15px;
+  border-radius: 100px;
+  font: italic 900 clamp(21px, 3.1vw, 32px)/1 Barlow, sans-serif;
+  text-transform: uppercase;
+}
+footer #choose + .cycle::before { content: ''; height: 19px; width: 1px; background: #fff4; }
+footer #choose + .cycle .counter { display: none; }
+#play, #rideAgain {
+  gap: 8px;
+  padding: 0 16px;
+  font-weight: 800;
+}
+#play svg { width: 14px; height: 14px; }
+body:not(.study) #play, #rideAgain { color: var(--ink); background: var(--lime); }
+body:not(.study) :is(#playtools, #timeline),
+.challenge :is(.transport, .cycle),
+.live :is(.sessionTools, #tools, .cycle),
+.live footer #picker, .study #onGrip, .drawing #coach { display: none; }
+@media (max-width: 610px) {
+  #play, #rideAgain, #stance, footer #choose { padding-inline: 11px; gap: 6px; }
+  #lesson { padding-inline: 12px; }
+}
+@media (max-width: 520px) {
+  #stance i, footer #choose + .cycle, #play i, .counter { display: none; }
+  .tools #sound { display: none; }
+  #rideCue #choose.long { font-size: 16px; }
+  #tip, #rideCue #runHint { font-size: 12px; }
+}
+@media (max-width: 970px), (max-height: 560px) {
+  .guiding:not(.study) #hud:has(#fisheye[aria-pressed=true]) .counter { display: none; }
+  .guiding:not(.study) #hud:has(#fisheye[aria-pressed=true]) #play {
+    padding-inline: 13px;
+    gap: 7px;
+  }
+}
+/* A short browser viewport puts the outer shoe below the camera button.
+   Keep the second control at the edge instead of over the shoe. */
+@media (max-height: 325px) {
+  #hud:has(#fisheye[aria-pressed=true]) #tools {
+    flex-direction: column-reverse;
+    align-items: end;
+  }
+  :is(.guiding, .challenge) #hud:has(#fisheye[aria-pressed=true]) #stance {
+    top: calc(var(--second-row) + var(--tap) + var(--gap));
+    right: var(--right);
+  }
+}
+@media (max-width: 680px) and (max-height: 310px) {
+  footer #choose + .cycle { display: none; }
+  body:not(.guiding, .challenge, .drawing) #stance {
+    position: absolute;
+    left: var(--left);
+    right: var(--right);
+    width: fit-content;
+    margin: auto;
+  }
+}
+@media (max-width: 530px) {
+  #lesson, #showSwipes { padding-inline: 5px; font-size: 11px; }
+  #hud #tools { flex-direction: column-reverse; align-items: end; }
+  .guiding:not(.study) #hud:has(#fisheye[aria-pressed=true]) .cycle { flex-direction: column; }
+  .guiding:not(.study) #hud:has(#fisheye[aria-pressed=true]) #play { padding-inline: 7px; }
+}
+
+/* Put the entire demo scrubber below the transport so the phase names
+   stay individually tappable on an SE-sized display. */
+#timeline {
+  grid-area: 4 / 1 / 5 / -1;
+  position: relative;
+  height: 88px;
+  margin-inline: 9px;
+  --at: 0%;
 }
 #track {
-  background: #ffffff45;
+  background: #ffffff57;
   border-radius: 4px;
-  height: 4px;
+  height: 5px;
   position: relative;
-  margin: 11px 0 0;
+  margin-top: 20px;
 }
 #fill {
-  position: absolute;
   height: 100%;
-  border-radius: 5px;
+  border-radius: inherit;
   background: var(--lime);
   width: var(--at);
 }
-#head,
-#markers b {
+#head, #markers b {
   position: absolute;
   left: var(--at);
   top: 50%;
   transform: translate(-50%, -50%);
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   background: var(--lime);
-  border-radius: 100%;
-  box-shadow: 0 0 0 4px #dcff4729;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px #dcff4733;
 }
 #markers b {
   width: 7px;
   height: 7px;
-  background: #fff;
+  background: white;
   box-shadow: 0 0 0 2px #1515152e;
 }
-#markers .on {
-  background: var(--lime);
-}
+#markers .on { background: var(--lime); }
 #seek {
-  width: calc(100% + 14px);
-  height: 27px;
+  width: calc(100% + 16px);
+  height: 44px;
   position: absolute;
-  left: -7px;
+  left: -8px;
   top: 0;
   opacity: 0;
   margin: 0;
   cursor: ew-resize;
   touch-action: none;
 }
-#timeline:focus-within #head {
-  outline: 1px solid #fff;
-  outline-offset: 3px;
-}
-#labels {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  justify-content: space-between;
-}
+#timeline:focus-within #head { outline: 1px solid #fff; outline-offset: 3px; }
 #labels button {
-  font-size: 12px;
-  font-weight: 640;
-  color: #fffc;
   position: absolute;
+  top: 44px;
   bottom: 0;
+  min-width: 44px;
   transform: translateX(-50%);
-  padding: 3px 0 0;
-  text-shadow: var(--shadow);
-}
-#labels button:first-child {
-  transform: translateX(-5%);
-}
-#labels .on,
-#labels button:hover,
-#stance:hover,
-#choose:hover {
-  color: var(--lime);
-}
-#playtools {
-  gap: 12px;
-}
-.pop {
-  position: absolute;
-  min-width: 148px;
-  padding: 6px;
-  bottom: calc(100% + 14px);
-  background: #161915f5;
-  border: 1px solid #fff3;
-  box-shadow: 0 13px 35px #0003;
-  border-radius: 16px;
-}
-.pop button {
-  width: 100%;
-  border-radius: 10px;
-  justify-content: space-between;
-  padding: 10px 13px;
-}
-.pop .active {
-  color: var(--lime);
-}
-#trickList {
-  min-width: 225px;
-}
-#toast,
-#readout {
-  position: absolute;
-  text-shadow: var(--shadow);
-}
-#toast {
-  left: 50%;
-  transform: translateX(-50%);
-  top: 16%;
-  background: #121511dd;
   color: #fff;
-  box-shadow: 0 0 0 1px #fff2;
-  border-radius: 100px;
-  padding: 12px 22px;
-  font-weight: 720;
-  white-space: nowrap;
+  border-radius: 8px;
+  text-shadow: var(--shadow);
+  font-size: clamp(12px, 1.45vw, 16px);
 }
-#readout {
-  left: var(--pad);
-  top: 16%;
+#labels button:first-child { transform: translateX(-12%); }
+#labels .on, #labels button:active { color: var(--lime); background: #090d12ad; }
+@media (max-width: 640px) {
+  #labels button:nth-child(3) { margin-left: -6px; }
+  #labels button:nth-child(4) { margin-left: 5px; }
 }
-#readout b#points {
-  font: italic 900 38px/1.18 Barlow;
-}
-.challenge :is(#timeline, .cycle, #loop, .counter em),
-.touch.challenge .transport,
-.touch.live :is(.transport, #tools, .cycle),
-.touch:not(.study) :is(#timeline, #loop),
-.touch.study #onGrip {
-  display: none;
-}
-.challenge .transport,
-.touch:not(.study) .transport {
-  display: flex;
-  justify-content: space-between;
-}
-.challenge #choose {
-  pointer-events: none;
-}
-.touch.challenge .transport { display: none; }
-.touch.challenge footer .info { margin-bottom: 0; }
-.touch.live #hud footer button {
-  pointer-events: none;
-}
-.touch.live .info {
-  margin-bottom: 0 !important;
-}
-.touch #instructions details,
-.touch kbd {
-  display: none;
-}
-.touch #ride {
-  -webkit-touch-callout: none;
-}
-.touch :is(#trickList, dialog, #visuals) {
-  touch-action: pan-y;
-}
-.touch #toast {
-  max-width: 94vw;
-  white-space: normal;
-  width: max-content;
-  text-align: center;
-}
-.touch header,
-.touch footer {
-  left: max(var(--pad), env(safe-area-inset-left));
-  right: max(var(--pad), env(safe-area-inset-right));
-}
-.touch #tools {
-  right: max(14px, env(safe-area-inset-right));
-}
-.touch #choose.long {
-  max-width: 45vw;
-  white-space: normal;
-  text-align: left;
-}
-@media (max-height: 450px) {
-  .touch #tools {
-    top: 22%;
-  }
-  .touch footer .info {
-    margin-bottom: 5px !important;
-  }
-  .touch #tip {
-    text-shadow: 0 1px 4px black;
-  }
-  .touch #choose.long {
-    font-size: 27px;
-  }
-}
-@media (max-width: 370px) {
-  .touch.study #play {
-    min-width: 75px;
-  }
-  .touch.study .transport {
-    gap: 7px;
-  }
-  .touch.study #rideAgain {
-    padding: 0 9px;
-  }
-}
-.touch #play {
-  color: white;
-  background: #181d1f52;
-  border: 1px solid var(--line);
-}
-.touch #stance {
-  min-height: 32px;
-}
-.touch #play kbd {
-  display: none;
-}
-#rideAgain {
-  padding: 0 14px;
-  background: var(--lime);
-  color: var(--ink);
+.study .grade {
+  background: linear-gradient(#080d1140, transparent 30%, transparent 55%, #080d11ec 100%);
 }
 #onGrip {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
   fill: none;
   stroke: white;
 }
@@ -614,6 +531,19 @@ kbd {
 }
 .pad.front {
   color: var(--lime);
+}
+/* The paths belong to the projected deck. They never intercept input. */
+.swipe {
+  color: white;
+  stroke: currentColor;
+  stroke-linecap: round;
+  filter: drop-shadow(0 1px 4px #000a);
+}
+.swipe.flick { color: var(--lime); }
+.swipe .trail { stroke-width: 12; opacity: .25; }
+.swipe use[marker-end] { stroke-width: 2.5; opacity: .86; }
+@media (prefers-reduced-motion: reduce) {
+  #flickPrint, #scoopPrint { display: none; }
 }
 .pad rect {
   fill: currentColor;
@@ -712,536 +642,8 @@ kbd {
 #catchMark.warning rect {
   fill: #ffad54;
 }
-dialog summary {
-  cursor: pointer;
-  font-weight: 700;
-}
-@media (max-width: 600px) {
-  .touch.study .transport {
-    grid-template-columns: auto auto 1fr;
-  }
-  .touch.study #playtools {
-    justify-content: flex-end;
-  }
-}
-#steering {
-  display: none;
-  position: absolute;
-  bottom: 30%;
-  left: var(--pad);
-  right: var(--pad);
-  justify-content: space-between;
-}
-#steering > div {
-  display: flex;
-  gap: 8px;
-}
-#steering button {
-  min-width: 49px;
-  font-size: 12px;
-}
-dialog {
-  background: #171b19;
-  color: white;
-  box-shadow: 0 30px 100px #0007;
-  border-radius: 22px;
-  border: 1px solid #ffffff30;
-  width: min(90vw, 640px);
-  max-height: 89vh;
-  padding: 34px 36px;
-  overflow-y: auto;
-  touch-action: pan-y;
-  font-size: 15px;
-}
-dialog::backdrop {
-  backdrop-filter: blur(7px);
-  background: #0d120f90;
-}
-dialog h1 {
-  font: italic 900 48px/1 Barlow;
-  text-transform: uppercase;
-  margin: 8px 0 20px;
-}
-dialog .micro {
-  color: var(--lime);
-}
-#close {
-  position: absolute;
-  right: 23px;
-  top: 23px;
-}
-.commands {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0 28px;
-  margin: 16px 0;
-}
-.commands div {
-  border-bottom: 1px solid #fff2;
-  padding: 8px 0;
-  gap: 5px;
-  font-size: 14px;
-}
-.commands div span {
-  flex: 1;
-}
-.note {
-  font-size: 13px;
-  color: #fff9;
-}
-@media (hover: hover) {
-  .glass.btn:hover,
-  .pop button:hover,
-  .circle:hover:not(:disabled),
-  #tools button:hover .btn {
-    background: #ffffff32;
-    border-color: #fffa;
-  }
-  #play:hover {
-    background: #eeff96;
-  }
-  #tools button:hover .btn {
-    color: white;
-    background: #141816b0;
-  }
-}
-@media (max-width: 950px) {
-  .location,
-  #help span {
-    display: none;
-  }
-  #help {
-    padding: 0;
-  }
-  #picker {
-    gap: 12px;
-  }
-  #tip {
-    font-size: 14px;
-  }
-  #play kbd {
-    display: none;
-  }
-  #play {
-    min-width: 106px;
-    height: 46px;
-  }
-}
-@media (pointer: coarse) {
-  .street #steering {
-    display: flex;
-  }
-  #play kbd {
-    display: none;
-  }
-}
-@media (max-width: 730px), (max-height: 540px) {
-  :root {
-    --pad: 19px;
-    --bottom: max(16px, env(safe-area-inset-bottom));
-  }
-  header {
-    height: 35px;
-    top: max(16px, env(safe-area-inset-top));
-  }
-  #brand > svg {
-    width: 80px;
-  }
-  .btn,
-  .circle,
-  #tools .btn {
-    height: 36px;
-    min-width: 36px;
-    width: 36px;
-  }
-  .tools,
-  .cycle {
-    gap: 5px;
-  }
-  #tools {
-    gap: 15px;
-    top: 36%;
-    right: 13px;
-  }
-  #tools button {
-    font-size: 10px;
-  }
-  .counter,
-  .counter button,
-  #coach .micro {
-    font-size: 10px;
-  }
-  #tip {
-    font-size: 13px;
-  }
-  footer .info {
-    margin-bottom: 15px;
-  }
-  .cycle .circle {
-    height: 30px;
-    min-width: 30px;
-  }
-  #choose {
-    font-size: clamp(37px, 6.9vw, 56px);
-  }
-  #picker {
-    gap: 8px;
-    margin-top: 3px;
-  }
-  #play {
-    font-size: 14px;
-    height: 42px;
-    min-width: 76px;
-    padding: 0 13px;
-    gap: 6px;
-  }
-  .transport {
-    gap: 16px;
-  }
-  #playtools {
-    gap: 5px;
-  }
-  #labels button {
-    font-size: 10px;
-  }
-  #timeline {
-    height: 42px;
-  }
-  dialog {
-    padding: 23px;
-  }
-  .commands {
-    grid-template-columns: 1fr;
-  }
-  #full {
-    display: none;
-  }
-}
-@media (max-width: 600px) {
-  #brand > svg {
-    width: 66px;
-  }
-  #tools {
-    top: 26%;
-  }
-  #readout {
-    top: 12%;
-  }
-  #toast {
-    font-size: 12px;
-  }
-  .info {
-    display: grid !important;
-    gap: 12px;
-    grid-template-columns: auto 1fr;
-    align-items: center !important;
-  }
-  #coach {
-    max-width: none;
-  }
-  #coach .micro {
-    margin-bottom: 3px;
-  }
-  #tip {
-    font-size: 12px;
-  }
-  #choose {
-    font-size: 39px;
-  }
-  #picker {
-    display: grid;
-    gap: 0;
-  }
-  .cycle {
-    padding-top: 7px;
-  }
-  .counter {
-    gap: 5px;
-  }
-  .counter em {
-    width: 8px;
-    margin: 0 2px;
-  }
-  .counter span {
-    word-spacing: 0;
-  }
-  .transport {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 12px 8px;
-  }
-  #play {
-    justify-self: start;
-    min-width: 108px;
-  }
-  #timeline {
-    grid-column: 1/-1;
-    grid-row: 1;
-    margin: 0 6px;
-  }
-  #playtools {
-    gap: 10px;
-  }
-}
-@media (max-height: 540px) {
-  .grade {
-    background: linear-gradient(#080d0e77, transparent 30%, transparent 52%, #080d0ee6);
-  }
-  #coach {
-    max-width: 43vw;
-  }
-  #tip {
-    font-size: 11px;
-  }
-  #picker {
-    display: flex;
-  }
-  #choose {
-    font-size: 34px;
-  }
-  footer .info {
-    margin-bottom: 7px;
-  }
-  #tools {
-    display: flex;
-    gap: 10px;
-    top: 25%;
-  }
-  #tools span {
-    display: none;
-  }
-  #readout {
-    top: 22%;
-  }
-  #toast {
-    top: 21%;
-    font-size: 12px;
-  }
-  #steering {
-    bottom: 43%;
-  }
-}
-@media (min-width: 951px) {
-  #play {
-    width: 186px;
-    min-width: 186px;
-  }
-  #coach {
-    max-width: min(395px, 33vw);
-  }
-}
-@media (min-width: 601px) and (max-width: 950px) {
-  #play {
-    width: 125px;
-    min-width: 125px;
-  }
-}
-@media (max-width: 375px) {
-  #brand > svg {
-    width: 51px;
-  }
-  #sound {
-    display: none;
-  }
-  .counter {
-    font-size: 9px;
-  }
-  #choose {
-    font-size: 31px;
-  }
-  .info {
-    gap: 9px;
-  }
-  #tip {
-    font-size: 11px;
-  }
-}
-@media (min-aspect-ratio: 2/1) {
-  #tools {
-    right: var(--pad);
-  }
-  .info {
-    margin-bottom: 18px !important;
-  }
-  #choose {
-    font-size: clamp(35px, 9vh, 73px);
-  }
-  #coach {
-    max-width: 31vw;
-  }
-}
-@media (max-width: 870px) {
-  #labels button:nth-child(3) {
-    margin-left: -6px;
-  }
-  #labels button:nth-child(4) {
-    margin-left: 4px;
-  }
-}
-header {
-  z-index: 5;
-}
-#graphics[aria-expanded='true'] {
-  background: #f5f6ef;
-  color: #171911;
-}
-#visuals {
-  right: 0;
-  top: calc(100% + 13px);
-  bottom: auto;
-  width: 247px;
-  padding: 12px;
-  max-height: calc(100vh - 96px);
-  overflow: auto;
-  background: #121613ed;
-  backdrop-filter: blur(20px);
-}
-#visuals .micro {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: #d6d9d0cc;
-  margin: 5px 9px 8px;
-}
-#visuals button {
-  padding: 9px 10px;
-  font-size: 14px;
-}
-#fisheye {
-  text-align: left;
-  white-space: normal;
-  margin-bottom: 14px;
-  background: #ffffff0e;
-}
-#lensHint {
-  display: block;
-  color: #d6d9d0;
-  font-weight: 500;
-  margin-top: 2px;
-}
-#fisheye i {
-  flex: 0 0 38px;
-  height: 22px;
-  justify-content: flex-start;
-  padding: 3px;
-  border-radius: 12px;
-  background: #ffffff59;
-}
-#fisheye i::before {
-  content: '';
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: white;
-}
-#fisheye[aria-pressed='true'] i {
-  background: var(--lime);
-}
-#fisheye[aria-pressed='true'] i::before {
-  background: var(--ink);
-  transform: translateX(16px);
-}
-#skies button,
-#photo {
-  justify-content: flex-start;
-  gap: 11px;
-}
-#skies button i {
-  height: 21px;
-  width: 30px;
-  border-radius: 5px;
-  background: linear-gradient(#86ace2, #ffd09b 64%, #6c5443 65%, #bc926f);
-}
-#skies button:nth-child(2) i {
-  background: linear-gradient(#4884ba, #d4f0fc 64%, #757777 65%, #b8b1a4);
-}
-#skies button:nth-child(3) i {
-  background: linear-gradient(#213169, #967aa0 50%, #ffc496 64%, #323858 65%, #53506f);
-}
-#skies button.active:after {
-  content: '';
-  width: 9px;
-  height: 5px;
-  border-left: 2px solid;
-  border-bottom: 2px solid;
-  transform: rotate(-45deg);
-  margin-left: auto;
-  margin-right: 3px;
-}
-#skies {
-  margin-bottom: 17px;
-}
-#detail {
-  display: flex;
-  background: #ffffff0e;
-  padding: 3px;
-  border-radius: 11px;
-  margin-bottom: 10px;
-}
-#detail button {
-  justify-content: center;
-  font-size: 13px;
-  padding: 7px 0;
-  border-radius: 8px;
-}
-#detail button.active {
-  background: #ffffff21;
-}
-#photo kbd {
-  margin-left: auto;
-}
-@media (max-width: 465px) {
-  #sound {
-    display: none;
-  }
-}
-@media (max-width: 354px) {
-  #brand {
-    display: none;
-  }
-}
-
-/* Let both swipe arrows clear the controls on short landscape phones. */
-@media (max-height: 360px) {
-  .touch:not(.study):not(.live) footer {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-    gap: 14px;
-  }
-  .touch:not(.study) footer .info {
-    margin-bottom: 0 !important;
-    gap: 9px;
-  }
-  .touch:not(.study) footer .transport {
-    flex-direction: column;
-    align-items: end;
-    gap: 5px;
-  }
-  .touch:not(.study) #trick {
-    display: flex;
-    flex-direction: column-reverse;
-    align-items: start;
-  }
-  .touch:not(.study) #choose.long {
-    font-size: 23px;
-    white-space: nowrap;
-  }
-  .touch:not(.study) .counter {
-    white-space: nowrap;
-    gap: 5px;
-  }
-  .touch:not(.study) .counter em,
-  .touch:not(.study) #play i {
-    display: none;
-  }
-  .touch:not(.study) #play {
-    font-size: 13px;
-    padding: 0 10px;
-  }
-}
-@media (max-width: 545px) and (max-height: 360px) {
-  /* Leave the tail arrow clear. The strokes and catch still use board cues. */
-  .touch:not(.study):not(.live):not(.challenge) #coach { display: none; }
-  .touch:not(.study) #choose { font-size: 26px; }
+#studyCues {
+  fill: none;
+  stroke-width: 3px;
+  filter: drop-shadow(0 1px 3px #060708);
 }
