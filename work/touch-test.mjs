@@ -362,19 +362,26 @@ async function check(width, height, nativeStance) {
       assert.equal((await state()).planted, 'none');
     } else {
       await down(a);
-      await waitUntil((side) => document.querySelector('#onGrip').dataset.planted === side, first, 1200);
-      const partial = await state();
+      // Read the free truck on the first planted frame. Extra browser round
+      // trips here can outlast the two-thumb overlap on a slower machine.
+      const partial = await page.evaluate(async (side) => {
+        const grip = document.querySelector('#onGrip');
+        const deadline = performance.now() + 1200;
+        while (grip.dataset.planted !== side) {
+          if (performance.now() > deadline) throw new Error('Timed out waiting for the first thumb');
+          await new Promise(requestAnimationFrame);
+        }
+        const pad = document.getElementById(side === 'front' ? 'tailCatchPad' : 'frontCatchPad');
+        return {
+          fingers: window.thumbLog.active.size,
+          phase: document.querySelector('#phase').textContent,
+          xy: [+pad.getAttribute('cx'), +pad.getAttribute('cy')],
+        };
+      }, first);
       assert.equal(partial.fingers, 1);
       assert.doesNotMatch(partial.phase, landed, 'One thumb completed the catch');
       if (kind === 'landed') {
-        // The free truck is still moving after the first thumb lands,
-        // particularly on a tre. Aim the second touch at its current bolts.
-        const free = first === 'front' ? 'tailCatchPad' : 'frontCatchPad';
-        const xy = await page.evaluate((id) => {
-          const pad = document.getElementById(id);
-          return [+pad.getAttribute('cx'), +pad.getAttribute('cy')];
-        }, free);
-        await down(a, point(b.id, ...xy));
+        await down(a, point(b.id, ...partial.xy));
         await waitUntil(
           () =>
             window.thumbLog.plants.includes('both') ||
