@@ -27,6 +27,11 @@ private final class GameController: UIViewController, WKNavigationDelegate, WKDo
     override func loadView() {
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-TraceSOLE") {
+            LaunchTrace.install(on: configuration.userContentController)
+        }
+        #endif
         if CHHapticEngine.capabilitiesForHardware().supportsHaptics {
             let content = configuration.userContentController
             content.add(LandingFeedback(), name: "landing")
@@ -133,3 +138,41 @@ private final class LandingFeedback: NSObject, WKScriptMessageHandler {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 }
+
+#if DEBUG
+// Report the offline menu's event sequence when diagnosing a UI test.
+private final class LaunchTrace: NSObject, WKScriptMessageHandler {
+    @MainActor static func install(on content: WKUserContentController) {
+        content.add(LaunchTrace(), name: "launchTrace")
+        content.addUserScript(WKUserScript(source: """
+            (() => {
+              const send = value => window.webkit.messageHandlers.launchTrace.postMessage(value);
+              const menu = () => document.getElementById('modeMenu');
+              const state = () => [
+                'menu=' + !menu()?.hidden, 'gate=' + document.documentElement.dataset.gate,
+                'loading=' + !document.getElementById('load')?.hidden,
+                'mode=' + document.getElementById('changeMode')?.getAttribute('aria-label')
+              ].join(' ');
+              window.addEventListener('error', e => send('error ' + e.message));
+              window.addEventListener('unhandledrejection', e => send('rejection ' + e.reason));
+              window.addEventListener('DOMContentLoaded', () => {
+                send('DOM ready ' + state());
+                new MutationObserver(() => send('menu changed ' + state()))
+                  .observe(menu(), { attributeFilter: ['hidden'] });
+              });
+              for (const name of ['pointerdown', 'pointerup', 'pointercancel', 'click']) {
+                window.addEventListener(name, e => {
+                  send(name + ' ' + (e.target.closest('button')?.id || e.target.tagName) + ' ' + state());
+                  if (name === 'pointerdown') setTimeout(() => send('after tap ' + state()), 2000);
+                }, true);
+              }
+            })();
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage) {
+        if let text = message.body as? String { NSLog("SOLETrace %@", text) }
+    }
+}
+#endif

@@ -48,10 +48,10 @@ jobs:
           if [[ -d "$RUNNER_TEMP/Launch.xcresult" ]]; then
             xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/Launch.xcresult"
           fi
-      - name: Check for terminated web processes
-        if: failure() && steps.simulator.outcome == 'success'
+      - name: Check WebKit launch events
+        if: always() && steps.simulator.outcome == 'success'
         env:
           DEVICE: ${{ steps.simulator.outputs.device }}
         run: |
           xcrun simctl spawn "$DEVICE" log show --style compact --last 10m \
-            --predicate 'process == "SOLE" AND (subsystem == "com.apple.WebKit" OR eventMessage CONTAINS[c] "termination")' | tail -60
+            --predicate 'process == "SOLE" AND (eventMessage CONTAINS "SOLETrace" OR eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "crash")' | tail -60

@@ -7,6 +7,7 @@ final class LaunchTests: XCTestCase {
         let device = XCUIDevice.shared
         defer { device.orientation = .portrait }
         let app = XCUIApplication()
+        app.launchArguments.append("-TraceSOLE")
         app.launch()
         device.orientation = .portrait
 
