@@ -26,3 +26,16 @@ targets:
         INFOPLIST_FILE: SOLE/Info.plist
     scheme:
       gatherCoverageData: false
+      testTargets:
+        - SOLEUITests
+  SOLEUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [SOLEUITests]
+    dependencies:
+      - target: SOLE
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.xlyk.sole.uitests
+        TEST_TARGET_NAME: SOLE

@@ -7,13 +7,26 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		3909A2DF610AEEFBBA074223 /* LaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70933B008F37F29BC5A55A29 /* LaunchTests.swift */; };
 		650F7496DEA7E79463EDCE55 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DBA7960B4211540264150920 /* Assets.xcassets */; };
 		93DA6BA31609F9A2C82A7592 /* SOLE.html in Resources */ = {isa = PBXBuildFile; fileRef = 8E8E2A5FAF0CE0F13D18C74D /* SOLE.html */; };
 		C40CE5A3086AA40ED98B04FD /* SOLEApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 772BFE03D0C1D4EC1E1CFD7D /* SOLEApp.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		99C02C0D0081EB933296F473 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = FE1936270E58BB770C463B70 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = D5578C6C9A0243E932D5237B;
+			remoteInfo = SOLE;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		097DD52BAC0571D143EE7D3A /* SOLEUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = SOLEUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3B6B01FCAB9AE8128054FF87 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		70933B008F37F29BC5A55A29 /* LaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchTests.swift; sourceTree = "<group>"; };
 		772BFE03D0C1D4EC1E1CFD7D /* SOLEApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SOLEApp.swift; sourceTree = "<group>"; };
 		8E8E2A5FAF0CE0F13D18C74D /* SOLE.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = SOLE.html; sourceTree = "<group>"; };
 		DBA7960B4211540264150920 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -45,14 +58,24 @@
 			children = (
 				3761793E40BB907B45B685E4 /* outputs */,
 				337C56CCC25E5A0A41A476C7 /* SOLE */,
+				BF6BB0E9D1CE97D44825220E /* SOLEUITests */,
 				E148358E8133FB0A3871EDCB /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		BF6BB0E9D1CE97D44825220E /* SOLEUITests */ = {
+			isa = PBXGroup;
+			children = (
+				70933B008F37F29BC5A55A29 /* LaunchTests.swift */,
+			);
+			path = SOLEUITests;
 			sourceTree = "<group>";
 		};
 		E148358E8133FB0A3871EDCB /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				FF6DC1D24F92ECAF2508EE25 /* SOLE.app */,
+				097DD52BAC0571D143EE7D3A /* SOLEUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -60,6 +83,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		4AC80B7557551F1AEB42316B /* SOLEUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6E0ED7A8BD822A6D621ED7B2 /* Build configuration list for PBXNativeTarget "SOLEUITests" */;
+			buildPhases = (
+				96B165C1CF6286DCC8D602F4 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5B2E00DC9CECC271C1BEA1BE /* PBXTargetDependency */,
+			);
+			name = SOLEUITests;
+			packageProductDependencies = (
+			);
+			productName = SOLEUITests;
+			productReference = 097DD52BAC0571D143EE7D3A /* SOLEUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		D5578C6C9A0243E932D5237B /* SOLE */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 8B9DADD392CC201700BAE33B /* Build configuration list for PBXNativeTarget "SOLE" */;
@@ -87,6 +128,9 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 2600;
 				TargetAttributes = {
+					4AC80B7557551F1AEB42316B = {
+						TestTargetID = D5578C6C9A0243E932D5237B;
+					};
 					D5578C6C9A0243E932D5237B = {
 						ProvisioningStyle = Automatic;
 					};
@@ -107,6 +151,7 @@
 			projectRoot = "";
 			targets = (
 				D5578C6C9A0243E932D5237B /* SOLE */,
+				4AC80B7557551F1AEB42316B /* SOLEUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -132,7 +177,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		96B165C1CF6286DCC8D602F4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3909A2DF610AEEFBBA074223 /* LaunchTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5B2E00DC9CECC271C1BEA1BE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = D5578C6C9A0243E932D5237B /* SOLE */;
+			targetProxy = 99C02C0D0081EB933296F473 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		1DA0E5732874FB4880DD2D11 /* Debug */ = {
@@ -300,9 +361,52 @@
 			};
 			name = Debug;
 		};
+		A8917BAAA45B434F2AC45368 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.xlyk.sole.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = SOLE;
+			};
+			name = Release;
+		};
+		D1FFD88D2FBB99F67653EF55 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.xlyk.sole.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = SOLE;
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		6E0ED7A8BD822A6D621ED7B2 /* Build configuration list for PBXNativeTarget "SOLEUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D1FFD88D2FBB99F67653EF55 /* Debug */,
+				A8917BAAA45B434F2AC45368 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		8B9DADD392CC201700BAE33B /* Build configuration list for PBXNativeTarget "SOLE" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

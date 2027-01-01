@@ -21,3 +21,15 @@ jobs:
           persist-credentials: false
       - name: Compile for iOS and verify the embedded game
         run: ./ios/testflight.sh --check
+      - name: Launch and rotate in the iPhone simulator
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          print(next(d["udid"] for runtime in sorted(runtimes, reverse=True)
+                     if ".iOS-" in runtime for d in runtimes[runtime]
+                     if d["name"].startswith("iPhone")))
+          ')
+          xcodebuild test -project ios/SOLE.xcodeproj -scheme SOLE \
+            -destination "platform=iOS Simulator,id=$device" \
+            -parallel-testing-enabled NO -quiet
