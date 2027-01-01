@@ -35,6 +35,10 @@ The build writes `outputs/SOLE.html` at the repository root. With Chrome install
 
 See the [controls, trick guide and test instructions](work/README.md) and [asset credits](work/Credits.txt). The packed skies are included. The optional `work/pack-sky.mjs` converter needs local `sunset.hdr`, `day.hdr` and `dusk.hdr` files in `work/`, plus FFmpeg and cwebp.
 
+## iPhone and iPad
+
+Open [ios/SOLE.xcodeproj](ios/SOLE.xcodeproj) to run the standalone game in an offline WebKit view. See [iOS builds and TestFlight](ios/README.md) for device checks, signing and uploads.
+
 ## Publish to GitHub Pages
 
 GitHub Pages builds and deploys the repository root on each push to `main`. The root `index.html` opens the committed `outputs/SOLE.html`. When you change the game, run `npm run build` in `work/` and commit the updated HTML alongside the source. You can follow the [Pages deployment in Actions](https://github.com/xlyk/sole/actions).

@@ -28,3 +28,13 @@ __pycache__/
 /work/sunset.hdr
 /work/sky-*.png
 /work/*-thumb.jpg
+
+# Local Xcode state, signing material and archives
+xcuserdata/
+*.xcuserstate
+*.xcarchive/
+*.ipa
+*.p8
+*.p12
+*.mobileprovision
+/ios/build/

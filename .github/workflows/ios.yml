@@ -1,0 +1,23 @@
+name: iOS build
+on:
+  push:
+    branches: [ios/testflight]
+    paths:
+      - ios/**
+      - outputs/SOLE.html
+      - .github/workflows/ios.yml
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Unsigned iPhone and iPad release
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Compile for iOS and verify the embedded game
+        run: ./ios/testflight.sh --check

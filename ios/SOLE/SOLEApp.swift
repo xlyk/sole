@@ -1,0 +1,135 @@
+import SwiftUI
+import WebKit
+import CoreHaptics
+
+@main
+struct SOLEApp: App {
+    var body: some Scene {
+        WindowGroup {
+            GameView()
+                .ignoresSafeArea()
+                .statusBarHidden()
+                .persistentSystemOverlays(.hidden)
+        }
+    }
+}
+
+private struct GameView: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> GameController { GameController() }
+    func updateUIViewController(_ controller: GameController, context: Context) {}
+}
+
+private final class GameController: UIViewController, WKNavigationDelegate, WKDownloadDelegate {
+    private var game: WKWebView!
+    private let page = Bundle.main.url(forResource: "SOLE", withExtension: "html")
+    private var photos: [ObjectIdentifier: URL] = [:]
+
+    override func loadView() {
+        let configuration = WKWebViewConfiguration()
+        configuration.allowsInlineMediaPlayback = true
+        if CHHapticEngine.capabilitiesForHardware().supportsHaptics {
+            let content = configuration.userContentController
+            content.add(LandingFeedback(), name: "landing")
+            content.addUserScript(WKUserScript(source: """
+                navigator.vibrate = () => {
+                    window.webkit.messageHandlers.landing.postMessage(null);
+                    return true;
+                };
+                """, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        }
+
+        game = WKWebView(frame: .zero, configuration: configuration)
+        game.navigationDelegate = self
+        game.isOpaque = false
+        game.backgroundColor = UIColor(named: "Ink")
+        game.allowsLinkPreview = false
+        game.isMultipleTouchEnabled = true
+        // SOLE positions its controls with CSS safe-area insets. The board
+        // needs both touches without a scroll view stealing pinch gestures.
+        game.scrollView.contentInsetAdjustmentBehavior = .never
+        game.scrollView.isScrollEnabled = false
+        game.scrollView.pinchGestureRecognizer?.isEnabled = false
+        view = game
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        loadGame()
+    }
+
+    private func loadGame() {
+        guard let page else {
+            showError("The game is missing from this installation.")
+            return
+        }
+        game.loadFileURL(page, allowingReadAccessTo: page)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        loadGame()
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let url = action.request.url
+        if action.shouldPerformDownload && url?.scheme == "blob" {
+            decisionHandler(.download)
+        } else if let page, url?.standardizedFileURL == page.standardizedFileURL {
+            decisionHandler(.allow)
+        } else {
+            decisionHandler(.cancel)
+        }
+    }
+
+    // The game's Save 4K photo action creates a local PNG blob.
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction,
+                 didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
+                  suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        guard response.mimeType == "image/png" else {
+            completionHandler(nil)
+            return
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("SOLE-\(UUID()).png")
+        photos[ObjectIdentifier(download)] = url
+        completionHandler(url)
+    }
+
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let url = photos.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        sheet.completionWithItemsHandler = { _, _, _, _ in
+            try? FileManager.default.removeItem(at: url)
+        }
+        if let popover = sheet.popoverPresentationController {
+            popover.sourceView = view
+            popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+            popover.permittedArrowDirections = []
+        }
+        present(sheet, animated: true)
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        if let url = photos.removeValue(forKey: ObjectIdentifier(download)) {
+            try? FileManager.default.removeItem(at: url)
+        }
+        showError("Couldn’t save this skate photo. Try again.")
+    }
+
+    private func showError(_ message: String) {
+        let alert = UIAlertController(title: "SOLE", message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
+    }
+}
+
+private final class LandingFeedback: NSObject, WKScriptMessageHandler {
+    func userContentController(_ userContentController: WKUserContentController,
+                               didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+}
