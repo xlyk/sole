@@ -81,6 +81,8 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
 }
 #modeChoices button {
   --cut: clamp(16px, 2vw, 36px);
+  touch-action: none;
+  -webkit-touch-callout: none;
   position: relative; isolation: isolate;
   background: #22282a;
   padding: var(--inset);
@@ -96,6 +98,10 @@ html[data-starting] body, html:is([data-gate="rotate"], [data-gate="desktop"]) b
   transition: transform .18s ease;
   overflow: hidden;
 }
+/* Keep the button as the touch target. A sustained tap on poster art can
+   otherwise start a native image drag and cancel the tap in WebKit. */
+#modeChoices button > * { pointer-events: none; }
+#modeChoices img { -webkit-user-drag: none; }
 #modeChoices button:focus-visible { outline-offset: -3px; }
 #modeChoices img, #modeChoices button::before, #modeChoices button::after {
   position:absolute; inset:0; width:100%; height:100%; z-index: -1;
