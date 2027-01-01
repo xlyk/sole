@@ -14,27 +14,44 @@ jobs:
   release:
     name: Unsigned iPhone and iPad release
     runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Compile for iOS and verify the embedded game
+        run: ./ios/testflight.sh --check
+
+  simulator:
+    name: ${{ matrix.family }} launch and rotation
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [iPhone, iPad]
+    runs-on: macos-26
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Start iPhone simulator
+      - name: Start simulator
         id: simulator
+        env:
+          FAMILY: ${{ matrix.family }}
         run: |
           device=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
+          import json, os, sys
+          family = os.environ["FAMILY"]
+          preferred = {"iPhone": "iPhone 16e", "iPad": "iPad mini (A17 Pro)"}[family]
           runtimes = json.load(sys.stdin)["devices"]
-          phones = [d for runtime in sorted(runtimes, reverse=True)
-                    if ".iOS-" in runtime for d in runtimes[runtime]
-                    if d["name"].startswith("iPhone")]
-          print(next((d for d in phones if d["name"] == "iPhone 16e"), phones[0])["udid"])
+          devices = [d for runtime in sorted(runtimes, reverse=True)
+                     if ".iOS-" in runtime for d in runtimes[runtime]
+                     if d["name"].startswith(family)]
+          print(next((d for d in devices if d["name"] == preferred), devices[0])["udid"])
           ')
           echo "device=$device" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$device"
-      - name: Compile for iOS and verify the embedded game
-        run: ./ios/testflight.sh --check
-      - name: Launch and rotate in the iPhone simulator
+      - name: Launch, enter Practice, rotate and return to the menu
         env:
           DEVICE: ${{ steps.simulator.outputs.device }}
         run: |

@@ -335,7 +335,7 @@ async function check(width, height, nativeStance) {
       fingers: snapshotData.fingers,
     };
   }
-  async function catchBoard(kind, first, shots) {
+  async function catchBoard(kind, first, setupPads) {
     if (kind === 'early') {
       assert.equal((await state()).ready, false);
       await down(point(3, width / 2, height / 2));
@@ -345,6 +345,17 @@ async function check(width, height, nativeStance) {
     const targetsNow = await targets();
     const a = targetsNow[first],
       b = targetsNow[first === 'front' ? 'back' : 'front'];
+    if (setupPads && kind === 'landed' && targetPass?.[0] === 2) {
+      // A full spin is still turning when the grip first lights up. Aim
+      // for the returning setup angle instead of chasing a stale bolt.
+      const dx = setupPads.tail.x - setupPads.front.x;
+      const dy = setupPads.tail.y - setupPads.front.y;
+      const span = Math.hypot(a.x - b.x, a.y - b.y);
+      const side = Math.sign((a.x - b.x) * dx + (a.y - b.y) * dy);
+      const scale = side * span / Math.hypot(dx, dy);
+      a.x = (a.x + b.x + dx * scale) / 2;
+      a.y = (a.y + b.y + dy * scale) / 2;
+    }
     assert.equal(targetsNow.fingers, kind === 'held' ? 2 : 0);
     if (kind === 'late') {
       await capture('catch');
@@ -361,10 +372,9 @@ async function check(width, height, nativeStance) {
       await up();
       assert.equal((await state()).planted, 'none');
     } else {
-      await down(a);
       // Read the free truck on the first planted frame. Extra browser round
       // trips here can outlast the two-thumb overlap on a slower machine.
-      const partial = await page.evaluate(async (side) => {
+      const firstPlant = page.evaluate(async (side) => {
         const grip = document.querySelector('#onGrip');
         const deadline = performance.now() + 1200;
         while (grip.dataset.planted !== side) {
@@ -378,6 +388,7 @@ async function check(width, height, nativeStance) {
           xy: [+pad.getAttribute('cx'), +pad.getAttribute('cy')],
         };
       }, first);
+      const [partial] = await Promise.all([firstPlant, down(a)]);
       assert.equal(partial.fingers, 1);
       assert.doesNotMatch(partial.phase, landed, 'One thumb completed the catch');
       if (kind === 'landed') {
@@ -432,7 +443,7 @@ async function check(width, height, nativeStance) {
     const base = name.replace(/^Nollie /, '');
     targetPass = { 'double kickflip': [0, 2], '360 shove-it': [2, 0], 'tre flip': [2, 1] }[base.toLowerCase()] || null;
     await launch(p, first, name, shots, kind === 'held');
-    await catchBoard(kind, first === 'tail' ? 'front' : 'back', shots);
+    await catchBoard(kind, first === 'tail' ? 'front' : 'back', p);
     const expected = {
       landed: /Perfect|Clean/i, early: /Too early/, late: /Too late/, held: /Lift both/,
       'same-side': /Same half/, partial: /One thumb/, drift: /Slipped off/,
@@ -535,7 +546,7 @@ async function check(width, height, nativeStance) {
     assert.equal((await state()).ms, held);
     assert.match((await state()).phase, /Catch/);
     await capture('lesson-pause');
-    await catchBoard('landed', 'front', false);
+    await catchBoard('landed', 'front');
     await progress(966);
     assert.equal((await state()).phase, 'Guided');
     assert.equal(await page.locator('#impact').isVisible(), true);
@@ -545,17 +556,17 @@ async function check(width, height, nativeStance) {
     assert.match((await state()).phase, /Your ollie/);
     assert.equal(await page.locator('#impact').isVisible(), false);
     await launch(pads, 'front', 'Ollie', false, false);
-    await catchBoard('partial', 'front', false);
+    await catchBoard('partial', 'front');
     pads = await padsFor(nativeStance, 'Ollie');
     assert.match((await state()).phase, /One thumb/);
     assert.match(await text('#tip'), /tail half/);
     await launch(pads, 'front', 'Ollie', false, false);
-    await catchBoard('landed', 'back', false);
+    await catchBoard('landed', 'back');
     pads = await padsFor(nativeStance, 'Kickflip');
     assert.match((await state()).phase, /Kickflip/);
     assert.deepEqual(await page.evaluate(() => window.buzzes), [16]);
     await launch(pads, 'front', 'Kickflip', false, false);
-    await catchBoard('landed', 'back', false);
+    await catchBoard('landed', 'back');
     await freePads();
     assert.deepEqual(await page.evaluate(() => window.buzzes), [16,16]);
     assert.equal(await page.locator('body.lesson').count(), 0);
@@ -602,7 +613,7 @@ async function check(width, height, nativeStance) {
     await move(point(1, ...end), point(2, ...flick));
     await up();
     targetPass = [1,1];
-    await catchBoard('landed', 'front', false);
+    await catchBoard('landed', 'front');
     await progress(980);
     assert.equal(await text('#name'), 'Varial kickflip');
     assert.match(await text('#phase'), /Perfect|Clean/);
@@ -665,7 +676,7 @@ async function check(width, height, nativeStance) {
           await up();
         }
         targetPass = [spin,roll];
-        await catchBoard('landed', 'front', false);
+        await catchBoard('landed', 'front');
         await progress(980);
         assert.equal(await text('#name'), expected);
         assert.equal(await text('#impact small'), expected);
@@ -679,7 +690,7 @@ async function check(width, height, nativeStance) {
     const guided = await setup(nativeStance, 'challenge', 'Double kickflip');
     await launch(guided, first, 'Double kickflip', false, false);
     targetPass = [0,1];
-    await catchBoard('landed', 'back', false);
+    await catchBoard('landed', 'back');
     await progress(980);
     assert.equal(await text('#name'), 'Kickflip');
     assert.match(await text('#phase'), /Landed Kickflip/);
@@ -805,7 +816,7 @@ async function check(width, height, nativeStance) {
       const {front, tail} = pads;
       pads.flick = point(2, front.x + (front.x-tail.x)*0.45, front.y + (front.y-tail.y)*0.45);
       await launch(pads, first, 'Kickflip', false, false);
-      await catchBoard('landed', 'front', false);
+      await catchBoard('landed', 'front');
       await progress(1000);
       await padsFor(nativeStance, 'Kickflip');
       assert.match((await state()).phase, /Ollie · (Perfect|Clean)/);
