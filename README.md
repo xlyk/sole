@@ -37,7 +37,7 @@ See the [controls, trick guide and test instructions](work/README.md) and [asset
 
 ## iPhone and iPad
 
-Open [ios/SOLE.xcodeproj](ios/SOLE.xcodeproj) to run the standalone game in an offline WebKit view. See [iOS builds and TestFlight](ios/README.md) for device checks, signing and uploads.
+The [native iOS project](ios/) uses the [Godot 4.7.2 export](https://github.com/xlyk/sole/releases/tag/v0.8.0-native.1). On a Mac, run `./ios/prepare.sh` before opening `ios/SOLE.xcodeproj`. See [iOS builds and TestFlight](ios/README.md) for device checks, signing and uploads.
 
 ## Publish to GitHub Pages
 

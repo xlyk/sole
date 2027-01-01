@@ -1146,11 +1146,6 @@ $('seek').onpointerdown = () => seek(s.t);
 $('seek').onchange = (e) => e.target.blur();
 window.addEventListener('pointerdown', e => {
   if (swipes.elapsed >= 0 && !e.target.closest('#showSwipes')) showSwipes(false);
-  if (!gate.open && fx && !e.target.closest('#modeChoices')) enable(true);
-}, { capture: true });
-// Build the audio graph once the selection is committed. WebKit can cancel
-// a tap if the first pointerdown stalls while audio buffers are allocated.
-$('modeChoices').addEventListener('click', () => {
   if (!gate.open && fx) enable(true);
 }, { capture: true });
 window.addEventListener('keydown', () => showSwipes(false));

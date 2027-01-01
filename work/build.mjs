@@ -1,6 +1,4 @@
 import fs from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { flickSensitivity, sweepSensitivity, liveTuning } from './controls.config.js';
@@ -16,16 +14,9 @@ const font = (path) => 'data:font/woff2;base64,' + fs.readFileSync('node_modules
 const css = ['game.css', 'street.css', 'menus.css', 'challenge.css', 'orientation.css', ...(liveTuning ? ['tuning.css'] : [])].map(text).join('\n')
   .replace('DMFONT', font('@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2'))
   .replace('BARLOWFONT', font('@fontsource/barlow-condensed/files/barlow-condensed-latin-900-italic.woff2'));
-// esbuild walks parent directories for configuration. Under macOS Documents
-// this can stall on a folder outside the checkout. Give it a temporary root
-// that exposes only this package and its installed dependencies.
-const root = process.platform === 'darwin' ? fs.mkdtempSync(join(tmpdir(), 'sole-')) : null;
-const directory = root ? join(root, 'work') : process.cwd();
-if (root) fs.symlinkSync(process.cwd(), directory, 'dir');
 const js = await build({
-  absWorkingDir: root ?? directory,
-  preserveSymlinks: !!root,
-  entryPoints: [root ? 'work/game.js' : 'game.js'],
+  absWorkingDir: process.cwd(),
+  entryPoints: ['game.js'],
   // Drop the entire tuning panel and its saved overrides from fixed builds.
   define: { __LIVE_TUNING__: String(liveTuning) },
   minify: true,
@@ -34,11 +25,6 @@ const js = await build({
   write: false,
   target: ['es2022', 'safari16'],
   loader: { '.jpg': 'dataurl', '.webp': 'dataurl', '.hdr': 'binary' },
-}).finally(() => {
-  if (root) {
-    fs.unlinkSync(directory);
-    fs.rmdirSync(root);
-  }
 });
 const licenses = ['three', '@fontsource-variable/dm-sans', '@fontsource/barlow-condensed']
   .map((n) => n + '\n' + text('node_modules/' + n + '/LICENSE'))

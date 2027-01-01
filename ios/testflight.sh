@@ -1,5 +1,5 @@
 #!/bin/bash
-# Archive the checked-in standalone game. Upload only with the explicit flag.
+# Archive the native Godot export. Upload only with the explicit flag.
 set -euo pipefail
 cd "$(dirname "$0")"
 case "${1:-}" in
@@ -11,8 +11,7 @@ if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app/Contents/Developer ]
   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
 
-plutil -lint SOLE/Info.plist SOLE.xcodeproj/project.pbxproj
-test -s ../outputs/SOLE.html || { echo "Build SOLE.html from work/ first." >&2; exit 1; }
+./prepare.sh
 xcodebuild -version
 xcrun --sdk iphoneos --show-sdk-version
 project=(-project SOLE.xcodeproj -scheme SOLE -configuration Release
@@ -24,7 +23,7 @@ else
   : "${TEAM_ID:?Set TEAM_ID to the Apple Developer team ID}"
   : "${BUNDLE_ID:?Set BUNDLE_ID to the registered app identifier}"
   : "${BUILD_NUMBER:?Set BUILD_NUMBER to an unused positive integer}"
-  VERSION=${VERSION:-1.0}
+  VERSION=${VERSION:-0.8.0}
   [[ "$TEAM_ID" =~ ^[A-Z0-9]{10}$ && "$BUNDLE_ID" =~ ^[a-zA-Z0-9-]+([.][a-zA-Z0-9-]+)+$ &&
      "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ && "$VERSION" =~ ^[0-9]+([.][0-9]+){0,2}$ ]] ||
     { echo "Invalid team, bundle ID, build number or version." >&2; exit 2; }
@@ -47,7 +46,11 @@ out=$(mktemp -d "$PWD/build/SOLE-$label.XXXXXX")
 archive="$out/SOLE.xcarchive"
 xcodebuild "${project[@]}" "${signing[@]}" -archivePath "$archive" archive
 app="$archive/Products/Applications/SOLE.app"
-cmp ../outputs/SOLE.html "$app/SOLE.html"
+for resource in SOLE.pck Engine-Notices.txt Credits.txt; do
+  cmp "$resource" "$app/$resource"
+done
+plutil -lint "$app/PrivacyInfo.xcprivacy"
+lipo "$app/SOLE" -verify_arch arm64
 test -s "$app/SOLE" && test -s "$app/Assets.car" || { echo "Missing executable or assets." >&2; exit 1; }
 verify_field() {
   local actual

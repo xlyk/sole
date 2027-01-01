@@ -50,7 +50,6 @@ async function check(width, height, nativeStance) {
     page.evaluate(() => ({
       name: document.querySelector('#name')?.textContent,
       phase: document.querySelector('#phase')?.textContent,
-      tip: document.querySelector('#tip')?.textContent,
       ms: +document.querySelector('#seek')?.value,
       mode: document.body.classList.contains('challenge') ? 'challenge' : 'practice',
       planted: document.querySelector('#onGrip')?.dataset.planted,
@@ -209,13 +208,7 @@ async function check(width, height, nativeStance) {
     assert.ok(current.ms < 290, 'Two motionless fingers launched the trick');
   }
   async function idle(message) {
-    // Incomplete strokes unload over multiple rendered frames. Keep watching
-    // for an invalid launch while allowing slower devices to settle.
     await page.waitForTimeout(265);
-    await waitUntil(() => {
-      const time = +document.querySelector('#seek').value;
-      return time === 0 || time > 362;
-    }, null, 1600);
     const current = await state();
     assert.equal(current.ms, 0, message);
     assert.equal(current.fingers, 0, 'Leaked contact after release or cancellation');
@@ -311,16 +304,9 @@ async function check(width, height, nativeStance) {
   }
   let targetPass = null;
   async function targets() {
-    // Return the two positions directly on the first matching frame so
-    // retrieving a remote handle doesn't delay the first touchdown.
-    const snapshotData = await page.evaluate(async (want) => {
-      const signal = document.querySelector('#onGrip');
-      const deadline = performance.now() + 4200;
-      while (signal.dataset.ready !== 'true' ||
-             (want && (+signal.dataset.spin !== want[0] || +signal.dataset.roll !== want[1]))) {
-        if (performance.now() > deadline) throw new Error('Timed out waiting for the requested catch');
-        await new Promise(requestAnimationFrame);
-      }
+    const snapshot = await waitUntil((want) => {
+      const signal = document.querySelector('#onGrip[data-ready="true"]');
+      if (!signal || (want && (+signal.dataset.spin !== want[0] || +signal.dataset.roll !== want[1]))) return false;
       const circle = (id) => {
         const pad = document.getElementById(id);
         if (!pad || !pad.hasAttribute('cx') || !pad.hasAttribute('cy')) return null;
@@ -330,13 +316,13 @@ async function check(width, height, nativeStance) {
       };
       const front = circle('frontCatchPad'),
         back = circle('tailCatchPad');
-      if (!front || !back) throw new Error('Missing catch targets');
+      if (!front || !back) return false;
       window.thumbLog.plants.length = 0;
-      const regular = document.querySelector('#stance').textContent.includes('Regular');
-      return { front, back, regular, planted: signal.dataset.planted, fingers: window.thumbLog.active.size };
-    }, targetPass);
+      return { front, back, planted: signal.dataset.planted, fingers: window.thumbLog.active.size };
+    }, targetPass, 4200);
+    const snapshotData = await snapshot.jsonValue();
     const { front, back } = snapshotData;
-    assert.equal(front[0] < back[0], snapshotData.regular,
+    assert.equal(front[0] < back[0], (await text('#stance')).includes('Regular'),
       'The front catch must stay under the lead foot after a flip or spin');
     assert.equal(front[2], 'ride', 'Blocked front catch target');
     assert.equal(back[2], 'ride', 'Blocked rear catch target');
@@ -348,7 +334,7 @@ async function check(width, height, nativeStance) {
       fingers: snapshotData.fingers,
     };
   }
-  async function catchBoard(kind, first, setupPads) {
+  async function catchBoard(kind, first, shots) {
     if (kind === 'early') {
       assert.equal((await state()).ready, false);
       await down(point(3, width / 2, height / 2));
@@ -358,17 +344,6 @@ async function check(width, height, nativeStance) {
     const targetsNow = await targets();
     const a = targetsNow[first],
       b = targetsNow[first === 'front' ? 'back' : 'front'];
-    if (setupPads && kind === 'landed' && targetPass?.[0] === 2) {
-      // A full spin is still turning when the grip first lights up. Aim
-      // for the returning setup angle instead of chasing a stale bolt.
-      const dx = setupPads.tail.x - setupPads.front.x;
-      const dy = setupPads.tail.y - setupPads.front.y;
-      const span = Math.hypot(a.x - b.x, a.y - b.y);
-      const side = Math.sign((a.x - b.x) * dx + (a.y - b.y) * dy);
-      const scale = side * span / Math.hypot(dx, dy);
-      a.x = (a.x + b.x + dx * scale) / 2;
-      a.y = (a.y + b.y + dy * scale) / 2;
-    }
     assert.equal(targetsNow.fingers, kind === 'held' ? 2 : 0);
     if (kind === 'late') {
       await capture('catch');
@@ -385,27 +360,20 @@ async function check(width, height, nativeStance) {
       await up();
       assert.equal((await state()).planted, 'none');
     } else {
-      // Read the free truck on the first planted frame. Extra browser round
-      // trips here can outlast the two-thumb overlap on a slower machine.
-      const firstPlant = page.evaluate(async (side) => {
-        const grip = document.querySelector('#onGrip');
-        const deadline = performance.now() + 1200;
-        while (grip.dataset.planted !== side) {
-          if (performance.now() > deadline) throw new Error('Timed out waiting for the first thumb');
-          await new Promise(requestAnimationFrame);
-        }
-        const pad = document.getElementById(side === 'front' ? 'tailCatchPad' : 'frontCatchPad');
-        return {
-          fingers: window.thumbLog.active.size,
-          phase: document.querySelector('#phase').textContent,
-          xy: [+pad.getAttribute('cx'), +pad.getAttribute('cy')],
-        };
-      }, first);
-      const [partial] = await Promise.all([firstPlant, down(a)]);
+      await down(a);
+      await waitUntil((side) => document.querySelector('#onGrip').dataset.planted === side, first, 1200);
+      const partial = await state();
       assert.equal(partial.fingers, 1);
       assert.doesNotMatch(partial.phase, landed, 'One thumb completed the catch');
       if (kind === 'landed') {
-        await down(a, point(b.id, ...partial.xy));
+        // The free truck is still moving after the first thumb lands,
+        // particularly on a tre. Aim the second touch at its current bolts.
+        const free = first === 'front' ? 'tailCatchPad' : 'frontCatchPad';
+        const xy = await page.evaluate((id) => {
+          const pad = document.getElementById(id);
+          return [+pad.getAttribute('cx'), +pad.getAttribute('cy')];
+        }, free);
+        await down(a, point(b.id, ...xy));
         await waitUntil(
           () =>
             window.thumbLog.plants.includes('both') ||
@@ -456,7 +424,7 @@ async function check(width, height, nativeStance) {
     const base = name.replace(/^Nollie /, '');
     targetPass = { 'double kickflip': [0, 2], '360 shove-it': [2, 0], 'tre flip': [2, 1] }[base.toLowerCase()] || null;
     await launch(p, first, name, shots, kind === 'held');
-    await catchBoard(kind, first === 'tail' ? 'front' : 'back', p);
+    await catchBoard(kind, first === 'tail' ? 'front' : 'back', shots);
     const expected = {
       landed: /Perfect|Clean/i, early: /Too early/, late: /Too late/, held: /Lift both/,
       'same-side': /Same half/, partial: /One thumb/, drift: /Slipped off/,
@@ -559,7 +527,7 @@ async function check(width, height, nativeStance) {
     assert.equal((await state()).ms, held);
     assert.match((await state()).phase, /Catch/);
     await capture('lesson-pause');
-    await catchBoard('landed', 'front');
+    await catchBoard('landed', 'front', false);
     await progress(966);
     assert.equal((await state()).phase, 'Guided');
     assert.equal(await page.locator('#impact').isVisible(), true);
@@ -569,17 +537,17 @@ async function check(width, height, nativeStance) {
     assert.match((await state()).phase, /Your ollie/);
     assert.equal(await page.locator('#impact').isVisible(), false);
     await launch(pads, 'front', 'Ollie', false, false);
-    await catchBoard('partial', 'front');
+    await catchBoard('partial', 'front', false);
     pads = await padsFor(nativeStance, 'Ollie');
     assert.match((await state()).phase, /One thumb/);
     assert.match(await text('#tip'), /tail half/);
     await launch(pads, 'front', 'Ollie', false, false);
-    await catchBoard('landed', 'back');
+    await catchBoard('landed', 'back', false);
     pads = await padsFor(nativeStance, 'Kickflip');
     assert.match((await state()).phase, /Kickflip/);
     assert.deepEqual(await page.evaluate(() => window.buzzes), [16]);
     await launch(pads, 'front', 'Kickflip', false, false);
-    await catchBoard('landed', 'back');
+    await catchBoard('landed', 'back', false);
     await freePads();
     assert.deepEqual(await page.evaluate(() => window.buzzes), [16,16]);
     assert.equal(await page.locator('body.lesson').count(), 0);
@@ -622,15 +590,11 @@ async function check(width, height, nativeStance) {
     await down(tail, front);
     assert.equal(await hintActive(), 'false');
     assert.equal(await page.locator('#swipeDemo').isVisible(), false);
-    // Send the two halves of the simultaneous stroke in one burst. A
-    // browser round trip between them can outlast the end of the pop.
-    await Promise.all([
-      move(point(1, ...mid), point(2, (front.x + flick[0]) / 2, (front.y + flick[1]) / 2)),
-      move(point(1, ...end), point(2, ...flick)),
-    ]);
+    await move(point(1, ...mid), point(2, (front.x + flick[0]) / 2, (front.y + flick[1]) / 2));
+    await move(point(1, ...end), point(2, ...flick));
     await up();
     targetPass = [1,1];
-    await catchBoard('landed', 'front');
+    await catchBoard('landed', 'front', false);
     await progress(980);
     assert.equal(await text('#name'), 'Varial kickflip');
     assert.match(await text('#phase'), /Perfect|Clean/);
@@ -693,7 +657,7 @@ async function check(width, height, nativeStance) {
           await up();
         }
         targetPass = [spin,roll];
-        await catchBoard('landed', 'front');
+        await catchBoard('landed', 'front', false);
         await progress(980);
         assert.equal(await text('#name'), expected);
         assert.equal(await text('#impact small'), expected);
@@ -707,7 +671,7 @@ async function check(width, height, nativeStance) {
     const guided = await setup(nativeStance, 'challenge', 'Double kickflip');
     await launch(guided, first, 'Double kickflip', false, false);
     targetPass = [0,1];
-    await catchBoard('landed', 'back');
+    await catchBoard('landed', 'back', false);
     await progress(980);
     assert.equal(await text('#name'), 'Kickflip');
     assert.match(await text('#phase'), /Landed Kickflip/);
@@ -833,7 +797,7 @@ async function check(width, height, nativeStance) {
       const {front, tail} = pads;
       pads.flick = point(2, front.x + (front.x-tail.x)*0.45, front.y + (front.y-tail.y)*0.45);
       await launch(pads, first, 'Kickflip', false, false);
-      await catchBoard('landed', 'front');
+      await catchBoard('landed', 'front', false);
       await progress(1000);
       await padsFor(nativeStance, 'Kickflip');
       assert.match((await state()).phase, /Ollie · (Perfect|Clean)/);

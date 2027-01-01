@@ -2,3 +2,6 @@
 *.jpg binary
 *.webp binary
 /outputs/SOLE.html linguist-generated=true -diff -text
+/ios/SOLE.pck binary
+/ios/SOLE.xcframework.zip binary
+/ios/MoltenVK.xcframework/**/*.a binary
