@@ -1,0 +1,7 @@
+/.gitattributes export-ignore
+/*.apk binary export-ignore
+*.pck binary
+*.a binary
+*.png binary
+*.zip binary
+* -text
