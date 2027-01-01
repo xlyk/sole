@@ -37,15 +37,20 @@ try {
     if (stance) await key('x');
     for (let n = 1; n <= 8; n++) {
       await key('' + n);
-      await wait(100);
-      const { a, b } = await p.evaluate(() => {
+      // Wait for a newly drawn guide, including on software-rendered frames.
+      const previous = await p.evaluateHandle(() => document.querySelector('#flickRing'));
+      const guide = await p.waitForFunction((old) => {
         const ring = document.querySelector('#flickRing');
+        if (!ring || ring === old) return false;
         const end = ring.parentElement.querySelector('polyline').points;
         return {
           a: [+ring.getAttribute('cx'), +ring.getAttribute('cy')],
           b: [end[end.length - 1].x, end[end.length - 1].y],
         };
-      });
+      }, previous, { timeout: 5000 });
+      const { a, b } = await guide.jsonValue();
+      await previous.dispose();
+      await guide.dispose();
       console.log(stance, n, a.map(Math.round), b.map(Math.round));
       if (!stance && n <= 3) await p.screenshot({ path: 'gesture-' + n + '.jpg', quality: 88 });
       await p.mouse.move(...a);

@@ -318,11 +318,12 @@ async function check(width, height, nativeStance) {
         back = circle('tailCatchPad');
       if (!front || !back) return false;
       window.thumbLog.plants.length = 0;
-      return { front, back, planted: signal.dataset.planted, fingers: window.thumbLog.active.size };
+      const regular = document.querySelector('#stance').textContent.includes('Regular');
+      return { front, back, regular, planted: signal.dataset.planted, fingers: window.thumbLog.active.size };
     }, targetPass, 4200);
     const snapshotData = await snapshot.jsonValue();
     const { front, back } = snapshotData;
-    assert.equal(front[0] < back[0], (await text('#stance')).includes('Regular'),
+    assert.equal(front[0] < back[0], snapshotData.regular,
       'The front catch must stay under the lead foot after a flip or spin');
     assert.equal(front[2], 'ride', 'Blocked front catch target');
     assert.equal(back[2], 'ride', 'Blocked rear catch target');

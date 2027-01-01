@@ -14,22 +14,37 @@ jobs:
   release:
     name: Unsigned iPhone and iPad release
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Compile for iOS and verify the embedded game
-        run: ./ios/testflight.sh --check
-      - name: Launch and rotate in the iPhone simulator
+      - name: Start iPhone simulator
+        id: simulator
         run: |
           device=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
           runtimes = json.load(sys.stdin)["devices"]
-          print(next(d["udid"] for runtime in sorted(runtimes, reverse=True)
-                     if ".iOS-" in runtime for d in runtimes[runtime]
-                     if d["name"].startswith("iPhone")))
+          phones = [d for runtime in sorted(runtimes, reverse=True)
+                    if ".iOS-" in runtime for d in runtimes[runtime]
+                    if d["name"].startswith("iPhone")]
+          print(next((d for d in phones if d["name"] == "iPhone 16e"), phones[0])["udid"])
           ')
+          echo "device=$device" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$device"
+      - name: Compile for iOS and verify the embedded game
+        run: ./ios/testflight.sh --check
+      - name: Launch and rotate in the iPhone simulator
+        env:
+          DEVICE: ${{ steps.simulator.outputs.device }}
+        run: |
+          xcrun simctl bootstatus "$DEVICE"
           xcodebuild test -project ios/SOLE.xcodeproj -scheme SOLE \
-            -destination "platform=iOS Simulator,id=$device" \
-            -parallel-testing-enabled NO -quiet
+            -destination "platform=iOS Simulator,id=$DEVICE,arch=arm64" \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/Launch.xcresult"
+      - name: Report simulator test results
+        if: always()
+        run: |
+          if [[ -d "$RUNNER_TEMP/Launch.xcresult" ]]; then
+            xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/Launch.xcresult"
+          fi
