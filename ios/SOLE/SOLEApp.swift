@@ -155,10 +155,22 @@ private final class LaunchTrace: NSObject, WKScriptMessageHandler {
               ].join(' ');
               window.addEventListener('error', e => send('error ' + e.message));
               window.addEventListener('unhandledrejection', e => send('rejection ' + e.reason));
+              // The game catches initialization errors and disables the cards.
+              // Surface the original exception, including failed GPU contexts.
+              const report = console.error.bind(console);
+              console.error = (...args) => {
+                report(...args);
+                send('error ' + args.map(String).join(' ').slice(0, 400));
+              };
+              for (const event of ['webglcontextcreationerror', 'webglcontextlost', 'webglcontextrestored']) {
+                window.addEventListener(event, e => send(event + ' ' + (e.statusMessage || '')), true);
+              }
               window.addEventListener('DOMContentLoaded', () => {
                 send('DOM ready ' + state());
                 new MutationObserver(() => send('menu changed ' + state()))
                   .observe(menu(), { attributeFilter: ['hidden'] });
+                new MutationObserver(() => send('loading changed ' + state()))
+                  .observe(document.getElementById('load'), { attributeFilter: ['hidden'] });
               });
               for (const name of ['pointerdown', 'pointerup', 'pointercancel', 'click']) {
                 window.addEventListener(name, e => {

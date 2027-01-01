@@ -30,9 +30,15 @@ final class LaunchTests: XCTestCase {
             NSPredicate(format: "label ==[c] %@", "Free skate")
         ).firstMatch
 
-        // Target the center of the mode card after WebKit's rotation layout.
+        // Mode artwork appears before the first WebGL frame. If startup
+        // fails, SOLE replaces the loading label and disables the cards.
+        let loading = webView.staticTexts.matching(
+            NSPredicate(format: "label ==[c] %@", "Loading Pier 07")
+        ).firstMatch
+        XCTAssertTrue(loading.waitForNonExistence(timeout: 90), app.debugDescription)
+        XCTAssertTrue(practice.isEnabled, app.debugDescription)
         practice.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(practice.waitForNonExistence(timeout: 90), app.debugDescription)
+        XCTAssertTrue(practice.waitForNonExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(changeMode.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(freeSkate.waitForExistence(timeout: 15), app.debugDescription)
 
