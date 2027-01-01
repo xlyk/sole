@@ -37,7 +37,11 @@ final class LaunchTests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(loading.waitForNonExistence(timeout: 90), app.debugDescription)
         XCTAssertTrue(practice.isEnabled, app.debugDescription)
-        practice.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(practice.isHittable, app.debugDescription)
+        // Hold through a few display frames on a busy simulator. This is
+        // still one real touch, with no retry if WebKit cancels it.
+        let center = practice.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        center.press(forDuration: 0.12)
         XCTAssertTrue(practice.waitForNonExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(changeMode.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(freeSkate.waitForExistence(timeout: 15), app.debugDescription)

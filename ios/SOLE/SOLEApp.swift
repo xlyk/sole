@@ -53,6 +53,8 @@ private final class GameController: UIViewController, WKNavigationDelegate, WKDo
         // needs both touches without a scroll view stealing pinch gestures.
         game.scrollView.contentInsetAdjustmentBehavior = .never
         game.scrollView.isScrollEnabled = false
+        game.scrollView.delaysContentTouches = false
+        game.scrollView.canCancelContentTouches = false
         game.scrollView.pinchGestureRecognizer?.isEnabled = false
         view = game
     }
@@ -172,11 +174,12 @@ private final class LaunchTrace: NSObject, WKScriptMessageHandler {
                 new MutationObserver(() => send('loading changed ' + state()))
                   .observe(document.getElementById('load'), { attributeFilter: ['hidden'] });
               });
-              for (const name of ['pointerdown', 'pointerup', 'pointercancel', 'click']) {
+              for (const name of ['touchstart', 'touchend', 'touchcancel', 'pointerdown', 'pointerup', 'pointercancel', 'click']) {
                 window.addEventListener(name, e => {
-                  send(name + ' ' + (e.target.closest('button')?.id || e.target.tagName) + ' ' + state());
+                  const button = e.target.closest('button')?.id || e.target.tagName;
+                  send(name + ' ' + button + ' at ' + Math.round(e.timeStamp) + 'ms ' + state());
                   if (name === 'pointerdown') setTimeout(() => send('after tap ' + state()), 2000);
-                }, true);
+                }, { capture: true, passive: true });
               }
             })();
             """, injectionTime: .atDocumentStart, forMainFrameOnly: true))

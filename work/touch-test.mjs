@@ -50,6 +50,7 @@ async function check(width, height, nativeStance) {
     page.evaluate(() => ({
       name: document.querySelector('#name')?.textContent,
       phase: document.querySelector('#phase')?.textContent,
+      tip: document.querySelector('#tip')?.textContent,
       ms: +document.querySelector('#seek')?.value,
       mode: document.body.classList.contains('challenge') ? 'challenge' : 'practice',
       planted: document.querySelector('#onGrip')?.dataset.planted,
@@ -208,7 +209,13 @@ async function check(width, height, nativeStance) {
     assert.ok(current.ms < 290, 'Two motionless fingers launched the trick');
   }
   async function idle(message) {
+    // Incomplete strokes unload over multiple rendered frames. Keep watching
+    // for an invalid launch while allowing slower devices to settle.
     await page.waitForTimeout(265);
+    await waitUntil(() => {
+      const time = +document.querySelector('#seek').value;
+      return time === 0 || time > 362;
+    }, null, 1600);
     const current = await state();
     assert.equal(current.ms, 0, message);
     assert.equal(current.fingers, 0, 'Leaked contact after release or cancellation');
@@ -304,9 +311,16 @@ async function check(width, height, nativeStance) {
   }
   let targetPass = null;
   async function targets() {
-    const snapshot = await waitUntil((want) => {
-      const signal = document.querySelector('#onGrip[data-ready="true"]');
-      if (!signal || (want && (+signal.dataset.spin !== want[0] || +signal.dataset.roll !== want[1]))) return false;
+    // Return the two positions directly on the first matching frame so
+    // retrieving a remote handle doesn't delay the first touchdown.
+    const snapshotData = await page.evaluate(async (want) => {
+      const signal = document.querySelector('#onGrip');
+      const deadline = performance.now() + 4200;
+      while (signal.dataset.ready !== 'true' ||
+             (want && (+signal.dataset.spin !== want[0] || +signal.dataset.roll !== want[1]))) {
+        if (performance.now() > deadline) throw new Error('Timed out waiting for the requested catch');
+        await new Promise(requestAnimationFrame);
+      }
       const circle = (id) => {
         const pad = document.getElementById(id);
         if (!pad || !pad.hasAttribute('cx') || !pad.hasAttribute('cy')) return null;
@@ -316,12 +330,11 @@ async function check(width, height, nativeStance) {
       };
       const front = circle('frontCatchPad'),
         back = circle('tailCatchPad');
-      if (!front || !back) return false;
+      if (!front || !back) throw new Error('Missing catch targets');
       window.thumbLog.plants.length = 0;
       const regular = document.querySelector('#stance').textContent.includes('Regular');
       return { front, back, regular, planted: signal.dataset.planted, fingers: window.thumbLog.active.size };
-    }, targetPass, 4200);
-    const snapshotData = await snapshot.jsonValue();
+    }, targetPass);
     const { front, back } = snapshotData;
     assert.equal(front[0] < back[0], snapshotData.regular,
       'The front catch must stay under the lead foot after a flip or spin');
@@ -609,8 +622,12 @@ async function check(width, height, nativeStance) {
     await down(tail, front);
     assert.equal(await hintActive(), 'false');
     assert.equal(await page.locator('#swipeDemo').isVisible(), false);
-    await move(point(1, ...mid), point(2, (front.x + flick[0]) / 2, (front.y + flick[1]) / 2));
-    await move(point(1, ...end), point(2, ...flick));
+    // Send the two halves of the simultaneous stroke in one burst. A
+    // browser round trip between them can outlast the end of the pop.
+    await Promise.all([
+      move(point(1, ...mid), point(2, (front.x + flick[0]) / 2, (front.y + flick[1]) / 2)),
+      move(point(1, ...end), point(2, ...flick)),
+    ]);
     await up();
     targetPass = [1,1];
     await catchBoard('landed', 'front');
