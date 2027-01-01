@@ -12,7 +12,7 @@ npm run build
 npm test
 ```
 
-Run `./ios/testflight.sh --check` from the repository root to compile an unsigned Release build and compare its embedded HTML with the standalone game. If you change project settings in `ios/project.yml`, regenerate the project with `xcodegen generate --spec ios/project.yml`.
+Run `./ios/testflight.sh --check` from the repository root to create an unsigned Release archive under `ios/build/`. It checks the device families, executable, assets, bundle ID, version and build number, and compares the embedded HTML byte for byte with the standalone game. If you change project settings in `ios/project.yml`, regenerate the project with `xcodegen generate --spec ios/project.yml`.
 
 Select an iPhone or iPad simulator in Xcode and choose **Product → Test** to check portrait launch, Practice mode, rotation and return to the menu. The [iOS build workflow](../.github/workflows/ios.yml) runs those checks on both device families and builds the unsigned device target. It has read-only repository access and uses no Apple credentials.
 
