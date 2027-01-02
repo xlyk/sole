@@ -8,7 +8,7 @@ From the repository root, run `./ios/prepare.sh`. It checks the shipped binaries
 
 Open `ios/SOLE.xcodeproj` in Xcode. Choose the **SOLE** scheme and a connected iPhone or iPad. Under **Signing & Capabilities**, select your team. Use a separate development bundle ID for a personal test installation if needed.
 
-The included Godot simulator library contains only x86_64. The [GitHub workflow](../.github/workflows/ios.yml) uses an Intel Mac to run the simulators. A native Apple silicon simulator requires an arm64 simulator export. The physical device library already supports arm64.
+The included Godot simulator library contains only x86_64. The [GitHub workflow](../.github/workflows/ios.yml) uses an Intel Mac to run the simulators. It uses the host's Vision framework to check for at least two game modes, then saves a screenshot for inspection. A native Apple silicon simulator requires an arm64 simulator export. The physical device library already supports arm64.
 
 ## Verify a build
 
