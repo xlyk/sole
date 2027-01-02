@@ -75,7 +75,7 @@ jobs:
           xcrun simctl bootstatus "$DEVICE" -b
           xcrun simctl install "$DEVICE" "$app"
           pid=$(xcrun simctl launch --stdout="$RUNNER_TEMP/sole.out" --stderr="$RUNNER_TEMP/sole.err" \
-            "$DEVICE" "$bundle" --verbose | awk '{print $NF}')
+            "$DEVICE" "$bundle" | awk '{print $NF}')
           [[ "$pid" =~ ^[0-9]+$ ]]
           for attempt in {1..8}; do
             sleep 30
@@ -84,14 +84,16 @@ jobs:
             xcrun simctl io "$DEVICE" screenshot "$frame"
             cp "$frame" "$RUNNER_TEMP/SOLE.png"
             if "$RUNNER_TEMP/check-menu" "$frame"; then
+              sleep 10
               kill -0 "$pid"
+              grep -hE 'SOLE (native|READY)' "$RUNNER_TEMP/sole.out" "$RUNNER_TEMP/sole.err" || true
               exit 0
             else
               status=$?
               [[ "$status" == 1 ]] || exit "$status"
             fi
           done
-          echo "::error::The game menu did not appear on the simulator."
+          echo "::error::The game did not reach the loaded menu on the simulator."
           exit 1
       - name: Diagnose a failed Godot launch
         if: failure() && steps.simulator.outcome == 'success'

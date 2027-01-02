@@ -9,7 +9,7 @@ let modes = ["practice", "street", "challenge"]
 let request = VNRecognizeTextRequest()
 request.recognitionLevel = .accurate
 request.recognitionLanguages = ["en-US"]
-request.customWords = modes
+request.customWords = modes + ["loading"]
 
 // The simulator may capture a landscape game in portrait coordinates.
 for orientation: CGImagePropertyOrientation in [.up, .left, .right] {
@@ -23,7 +23,12 @@ for orientation: CGImagePropertyOrientation in [.up, .left, .right] {
         .joined(separator: " ").lowercased()
     let visible = modes.filter { text.contains($0) }
     if visible.count >= 2 {
-        print("Found game modes", visible.joined(separator: ", "))
+        // The mode cards appear before the native game has finished loading.
+        if text.contains("loading") {
+            print("Waiting for the game to finish loading")
+            exit(1)
+        }
+        print("Ready at game modes", visible.joined(separator: ", "))
         exit(0)
     }
 }
