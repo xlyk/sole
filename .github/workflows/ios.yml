@@ -74,7 +74,8 @@ jobs:
           bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
           xcrun simctl bootstatus "$DEVICE" -b
           xcrun simctl install "$DEVICE" "$app"
-          pid=$(xcrun simctl launch "$DEVICE" "$bundle" | awk '{print $NF}')
+          pid=$(xcrun simctl launch --stdout="$RUNNER_TEMP/sole.out" --stderr="$RUNNER_TEMP/sole.err" \
+            "$DEVICE" "$bundle" --verbose | awk '{print $NF}')
           [[ "$pid" =~ ^[0-9]+$ ]]
           for attempt in {1..8}; do
             sleep 30
@@ -92,6 +93,31 @@ jobs:
           done
           echo "::error::The game menu did not appear on the simulator."
           exit 1
+      - name: Diagnose a failed Godot launch
+        if: failure() && steps.simulator.outcome == 'success'
+        env:
+          DEVICE: ${{ steps.simulator.outputs.device }}
+        run: |
+          for file in "$RUNNER_TEMP/sole.out" "$RUNNER_TEMP/sole.err"; do
+            if [[ -f "$file" ]]; then tail -80 "$file" | cut -c1-350; fi
+          done
+          python3 - <<'PY'
+          import json, os, pathlib
+          library = pathlib.Path.home() / "Library"
+          locations = [library / "Logs/DiagnosticReports",
+                       library / "Developer/CoreSimulator/Devices" / os.environ["DEVICE"] / "data/Library/Logs/CrashReporter"]
+          reports = [p for directory in locations for p in directory.glob("SOLE*.ips")]
+          for report in reports:
+              meta, content = report.read_text().split("\n", 1)
+              info = json.loads(content)
+              print("Exception:", info.get("exception"), "Termination:", info.get("termination"))
+              for thread in info.get("threads", []):
+                  if not thread.get("triggered") and thread.get("queue") != "com.apple.main-thread":
+                      continue
+                  for frame in thread.get("frames", [])[:24]:
+                      binary = info["usedImages"][frame["imageIndex"]]["name"]
+                      print(binary, frame.get("symbol", ""), frame.get("imageOffset"))
+          PY
       - name: Save simulator screenshot
         if: always() && steps.simulator.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
